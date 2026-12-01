@@ -1,0 +1,44 @@
+name: Deploy to Fabric
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLIENT_ID: ${{ secrets.CLIENT_ID }}
+      TENANT_ID: ${{ secrets.TENANT_ID }}
+      CLIENT_SECRET: ${{ secrets.CLIENT_SECRET }}
+      FABRIC_WORKSPACE_NAME: ${{ secrets.FABRIC_WORKSPACE_NAME }}
+      RAYFIN_ENCRYPTION_FALLBACK_ENABLED: true
+      RAYFIN_TELEMETRY_OPTOUT: 1
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Rayfin CLI
+        run: npm install -g @microsoft/rayfin-cli
+
+      - name: Login with service principal
+        run: |
+          rayfin login \
+            --service-principal \
+            -t "$TENANT_ID" \
+            -u "$CLIENT_ID" \
+            -p "$CLIENT_SECRET"
+
+      - name: Deploy to Fabric
+        run: rayfin up --workspace "$FABRIC_WORKSPACE_NAME" --yes
