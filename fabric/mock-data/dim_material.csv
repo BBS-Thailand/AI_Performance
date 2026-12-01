@@ -1,0 +1,5 @@
+material_id,material_name,material_group,unit,std_unit_price_jpy
+M01,Steel bar,Metals,kg,180.00
+M02,Aluminium ingot,Metals,kg,420.00
+M03,Electronic components,Electronics,pcs,350.00
+M04,Resin pellets,Plastics,kg,300.00

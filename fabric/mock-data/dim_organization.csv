@@ -1,0 +1,9 @@
+org_id,org_code,org_name,parent_org_id,org_level,org_path,is_leaf,sort_order
+CO,CO,Sample Corporation,,1,CO,false,1
+DSL,DSL,Sales Division,CO,2,CO|DSL,false,2
+SL,SL,Sales Dept.,DSL,3,CO|DSL|SL,true,3
+OS,OS,Overseas Sales Dept.,DSL,3,CO|DSL|OS,true,4
+DOP,DOP,Operations Division,CO,2,CO|DOP,false,5
+MF,MF,Manufacturing Dept.,DOP,3,CO|DOP|MF,true,6
+DCP,DCP,Corporate Division,CO,2,CO|DCP,false,7
+AD,AD,Administration Dept.,DCP,3,CO|DCP|AD,true,8

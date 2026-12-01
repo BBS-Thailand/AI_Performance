@@ -1,0 +1,10 @@
+customer_id,customer_name,region,country,owner_org_id
+C01,Customer A,Japan,JP,SL
+C02,Customer B,Japan,JP,SL
+C03,Customer C,Japan,JP,SL
+C04,Customer D,ASEAN,TH,OS
+C05,Customer E,ASEAN,VN,OS
+C06,Customer B (Thailand),ASEAN,TH,OS
+C07,Customer F,ASEAN,ID,OS
+C08,Customer G,China,CN,OS
+NA,(not applicable),-,-,

@@ -1,0 +1,6 @@
+supplier_id,supplier_name,country,is_import,supplier_type
+S01,Supplier A (steel import),KR,true,CONTRACT
+S02,Supplier B (domestic steel),TH,false,CONTRACT
+S03,Supplier C (aluminium & resin),TH,false,CONTRACT
+S04,Supplier D (electronics),JP,true,CONTRACT
+S05,Supplier E (spot broker),TH,false,SPOT

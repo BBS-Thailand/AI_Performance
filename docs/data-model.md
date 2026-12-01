@@ -140,6 +140,23 @@
 > counts realized Action effect once, in the Action contribution. Otherwise it would be counted
 > twice (already inside actuals).
 
+### 3.3 Accounting source detail (draft, 2026-12-01)
+The accounting system API has five tables. Profit/Loss feeds `fact_financial` (scenario `ACT`); the other four keep the
+quantities the P&L lacks. Detail tables are in **whole JPY** (`DECIMAL(18,0)`) and must add up to `fact_financial`
+actuals; the load checks this (`fabric/notebooks/01_load_mock_data.ipynb`). Columns are a draft until the real API
+field lists arrive. Mock data and load steps: `fabric/README.md`.
+
+| Table | Grain | Key columns | Reconciles to |
+|---|---|---|---|
+| `fact_sales` | invoice line | invoice_no, line_no, invoice_date, period_id, org_id, customer_id, product_id, revenue_account_id, quantity, unit, unit_price_jpy, sales_amount_jpy, std_cost_jpy, load_id | 4010/4020 and 5010 per org × customer × product × month |
+| `fact_purchase` | goods receipt line | po_no, line_no, receipt_date, period_id, org_id, supplier_id, material_id, quantity, unit, unit_price_jpy, purchase_amount_jpy, std_unit_price_jpy, std_amount_jpy, price_variance_jpy, is_spot, load_id | 5030 (material price variance) per month |
+| `fact_production` | month × product | period_id, org_id, line_id, product_id, opening/closing_stock_qty, produced_qty, good_qty, scrap_qty, yield_pct, shipped_qty, std/actual_labour_hours, efficiency_variance_jpy, load_id | 5040 (efficiency variance) per month; shipped = sold quantity |
+| `fact_expense_journal` | journal line | journal_no, line_no, posting_date, period_id, org_id, account_id, expense_category, vendor_name, description, amount_jpy, load_id | 6010–6050 per org × account × month |
+| `dim_supplier` | supplier | supplier_id, supplier_name, country, is_import, supplier_type (`CONTRACT`/`SPOT`) | |
+| `dim_material` | material | material_id, material_name, material_group, unit, std_unit_price_jpy | |
+
+Open: budget quantities (price/volume variance vs budget needs them) and the source of budget and master data.
+
 ### 3.1 Forecast model output (ML notebook)
 The numbers come from a **regression model in a Fabric notebook**; the AI only explains them. The notebook
 trains on monthly history (**actuals minus realized Action effects and flagged Factor events**, so the

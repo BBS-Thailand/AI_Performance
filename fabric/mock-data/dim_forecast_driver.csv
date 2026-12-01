@@ -1,0 +1,5 @@
+driver_id,unit,value_type,budget_value,typical_change,decimals
+FX_JPY_THB,JPY/THB,LEVEL,4.3000,0.2000,2
+VOLUME_PCT,%,PCT,0.0000,5.0000,1
+PRICE_PCT,%,PCT,0.0000,2.0000,1
+MATERIAL_PCT,%,PCT,0.0000,5.0000,1

@@ -1,0 +1,5 @@
+metric_id,metric_name,favorable_direction,sort_order
+REV,Revenue,1,1
+GP,Gross profit,1,2
+SGA,SG&A,-1,3
+OP,Operating profit,1,4

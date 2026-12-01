@@ -1,0 +1,17 @@
+org_id,language_code,org_name
+CO,ja,サンプル株式会社
+DSL,ja,営業本部
+SL,ja,営業部
+OS,ja,海外営業部
+DOP,ja,生産本部
+MF,ja,製造部
+DCP,ja,コーポレート本部
+AD,ja,管理部
+CO,th,บริษัทตัวอย่าง
+DSL,th,สายงานขาย
+SL,th,ฝ่ายขาย
+OS,th,ฝ่ายขายต่างประเทศ
+DOP,th,สายงานปฏิบัติการ
+MF,th,ฝ่ายผลิต
+DCP,th,สายงานองค์กร
+AD,th,ฝ่ายบริหาร

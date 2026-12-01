@@ -1,0 +1,11 @@
+account_id,account_name,account_class,sort_order
+4010,Product sales,REVENUE,1
+4020,Service revenue,REVENUE,2
+5010,Cost of sales (standard),COGS,3
+5030,Material price variance,COGS,4
+5040,Production efficiency variance,COGS,5
+6010,Personnel expenses,SGA,6
+6020,Sales promotion,SGA,7
+6030,Logistics,SGA,8
+6040,Rent & facilities,SGA,9
+6050,Other SG&A,SGA,10

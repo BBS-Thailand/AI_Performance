@@ -1,0 +1,7 @@
+product_id,product_name,product_category
+P01,Precision gear,Components
+P02,Sensor housing,Components
+P03,Drive module,Modules
+P04,Control module,Modules
+P05,Maintenance service,Services
+NA,(not applicable),-
