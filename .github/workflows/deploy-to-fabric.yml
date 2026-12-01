@@ -29,6 +29,9 @@ jobs:
         with:
           node-version: '20'
 
+      - name: Install system library for Rayfin
+        run: sudo apt-get update && sudo apt-get install -y libsecret-1-0
+
       - name: Install Rayfin CLI
         run: npm install -g @microsoft/rayfin-cli
 
