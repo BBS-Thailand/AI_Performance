@@ -1,0 +1,30 @@
+id: bbs-apex-demo
+name: BBS APEX DEMO
+version: 1.0.11
+services:
+  auth:
+    enabled: true
+    customClaims:
+      app_version: 1.0.0
+    scopes:
+      - read:data
+      - write:data
+    password:
+      enabled: false
+    allowedRedirectUris:
+      - http://localhost:5173
+      - http://127.0.0.1:5173
+      - https://gust-rose-3b6ff8ba36-southeastasia.webapp.fabricapps.net
+    fabric:
+      enabled: true
+  data:
+    enabled: false
+  staticHosting:
+    enabled: true
+    folder: mockup
+    indexDocument: index.html
+    assetAccess: protected
+  storage:
+    enabled: false
+  functions:
+    enabled: false
