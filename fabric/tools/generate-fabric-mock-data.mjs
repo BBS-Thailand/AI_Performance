@@ -4,11 +4,11 @@
  *
  *  1. Reads the mockup's gold tables (mockup/data/*.json).
  *  2. Generates the accounting source detail that the API will deliver:
- *       fact_sales            ← Sales API      (invoice lines: quantity, price, amount, standard cost)
- *       fact_purchase         ← Purchase API   (receipts: quantity, actual vs standard price)
- *       fact_production       ← Production API (monthly output, yield, inventory, labour hours)
+ *       fact_sales            ← Sales API      (voucher lines: quantity, unit price, amount, VAT, cost of goods sold)
+ *       fact_purchase         ← Purchase API   (voucher lines: quantity, actual price, FX; variance vs dim_material standard)
+ *       fact_production       ← Production API (voucher lines: materials issued RM→WIP, products received WIP→FG)
  *       fact_expense_journal  ← Expenses API   (SG&A journal lines)
- *     The Profit/Loss API feeds the existing fact_financial (scenario ACT).
+ *       src_pl_report         ← Profit/Loss API (report rows per month × department; feeds fact_financial scenario ACT)
  *  3. Checks that every detail table adds up exactly to fact_financial; any mismatch stops the build.
  *  4. Writes fabric/mock-data/<table>.csv and fabric/notebooks/01_load_mock_data.ipynb from ONE table spec,
  *     so the CSV columns and the notebook schemas can never drift apart.
@@ -76,100 +76,172 @@ const dim_supplier = [
 ];
 const MAT = Object.fromEntries(dim_material.map((m) => [m.material_id, m]));
 
-/* ---------- 1. fact_sales ---------- */
+/* ---------- 1. fact_sales — shape of the Sales API ----------
+ * One row per voucher line (VoucherNo SAL…, RowNo). Like the API:
+ *   quantity × unit_price = sales_amount (TaxableAmount_Sc, excl. VAT) → revenue account (Goods_ac_Code)
+ *   cost_amount = OutGoing_Amount (cost of the goods taken out of stock) → 5010
+ *   total_amount = sales_amount + tax_amount (TotalAmount_Sc)
+ * The last line of each customer × product × month absorbs rounding so totals still match the P&L exactly.
+ */
 const PRICE = { P01: 1000, P02: 1500, P03: 8000, P04: 6000, P05: 10000 };   // JPY per unit (P05 per service hour)
 const UNIT = { P01: 'pcs', P02: 'pcs', P03: 'pcs', P04: 'pcs', P05: 'hour' };
 const CUST_FACTOR = { C01: 1.0, C02: 0.98, C03: 1.02, C04: 0.95, C05: 0.94, C06: 0.96, C07: 0.95, C08: 0.97 };
+const SALES_TRADE = { SL: ['AR001', 'TRADE DEBTOR'], OS: ['AR002', 'TRADE DEBTOR - EXPORT'] };
+const VAT = { SL: 0.07, OS: 0 };                                                // domestic VAT 7 %, exports 0 %
+const round6 = (v) => Math.round(v * 1e6) / 1e6;
+const addDays = (iso, n) => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const acct = (p) => { const y = Math.floor(p / 100), m = p % 100; return m >= 4 ? [y, m - 3] : [y - 1, m + 9]; };   // April–March
 const revKey = (r) => `${r.period_id}|${r.org_id}|${r.customer_id}|${r.product_id}`;
 const revRows = group(ACT.filter((r) => r.account_id === '4010' || r.account_id === '4020'), revKey);
 const costRows = group(ACT.filter((r) => r.account_id === '5010'), revKey);
 const keys = [...new Set([...Object.keys(revRows), ...Object.keys(costRows)])].sort();
 
 const fact_sales = [];
-const invSeq = {};
+const salSeq = {};
 const byCustMonth = group(keys, (k) => k.split('|').slice(0, 3).join('|'));   // period|org|customer
 for (const cm of Object.keys(byCustMonth).sort()) {
   const [period, org, cust] = cm.split('|'); const p = Number(period);
+  const [acctYear, acctTerm] = acct(p);
   const nInv = randInt(2, 3);
-  const days = Array.from({ length: nInv }, (_, i) => Math.min(lastDay(p), Math.round(((i + 0.5) * lastDay(p)) / nInv) + randInt(-2, 2)));
-  const invNos = days.map(() => { invSeq[p] = (invSeq[p] || 0) + 1; return `INV-${p}-${pad(invSeq[p], 4)}`; });
-  const lineNo = invNos.map(() => 0);
+  const days = Array.from({ length: nInv }, (_, i) => Math.min(lastDay(p), Math.max(1, Math.round(((i + 0.5) * lastDay(p)) / nInv) + randInt(-2, 2))));
+  const vouchers = days.map(() => { salSeq[p] = (salSeq[p] || 0) + 1; return `SAL${String(p).slice(2)}${pad(salSeq[p], 4)}`; });
+  const rowNo = vouchers.map(() => 0);
   for (const k of byCustMonth[cm]) {
     const prod = k.split('|')[3];
     const rev = (revRows[k] || []).reduce((a, r) => a + yen(r.amount), 0);
     const cost = (costRows[k] || []).reduce((a, r) => a + yen(r.amount), 0);
     const account = (revRows[k] || [{ account_id: prod === 'P05' ? '4020' : '4010' }])[0].account_id;
-    const w = invNos.map(() => rand(0.6, 1.4));
-    const revParts = splitInt(rev, w), costParts = splitInt(cost, w);
     let price = PRICE[prod] * CUST_FACTOR[cust] * (1 + rand(-0.015, 0.015));
     if (cust === 'C03' && prod === 'P04' && p >= 202706) price *= 1.06;              // IS-008: higher-spec model, +6 % price
-    invNos.forEach((inv, i) => {
-      if (revParts[i] === 0 && costParts[i] === 0) return;
-      const qty = revParts[i] === 0 ? 0 : Math.max(1, Math.round(revParts[i] / price)) * Math.sign(revParts[i]);
+    price = Math.round(price);                                                       // list prices are whole JPY
+    const targets = splitInt(rev, vouchers.map(() => rand(0.6, 1.4)));
+    const lines = [];
+    let used = 0;
+    targets.forEach((t, i) => {
+      if (t === 0) return;
+      const last = i === targets.length - 1 || targets.slice(i + 1).every((x) => x === 0);
+      if (!last) {
+        const qty = Math.max(1, Math.round(t / price));
+        lines.push({ i, qty, unitPrice: price, amount: qty * price }); used += qty * price;
+      } else {
+        const amount = rev - used;
+        const qty = Math.max(1, Math.round(amount / price));
+        lines.push({ i, qty, unitPrice: round6(amount / qty), amount });
+      }
+    });
+    if (!lines.length && cost) lines.push({ i: 0, qty: 0, unitPrice: 0, amount: 0 });
+    const costParts = splitInt(cost, lines.map((l) => l.qty || 1));
+    lines.forEach((l, j) => {
+      const tax = Math.round(l.amount * VAT[org]);
+      const slipDate = ymd(p, days[l.i]);
       fact_sales.push({
-        invoice_no: inv, line_no: ++lineNo[i], invoice_date: ymd(p, days[i]), period_id: p, org_id: org,
-        customer_id: cust, product_id: prod, revenue_account_id: account, quantity: qty, unit: UNIT[prod],
-        unit_price_jpy: qty ? round2(revParts[i] / qty) : null, sales_amount_jpy: revParts[i], std_cost_jpy: costParts[i],
-        load_id: `LOAD-SALES-${p}`
+        voucher_no: vouchers[l.i], row_no: ++rowNo[l.i], slip_date: slipDate, acct_year: acctYear, acct_term: acctTerm, period_id: p,
+        org_id: org, trade_pattern_code: SALES_TRADE[org][0], trade_pattern_name: SALES_TRADE[org][1], approve_status: 'Approved',
+        customer_id: cust, goods_code: prod, product_id: prod, goods_type_name: prod === 'P05' ? 'Service' : 'Products',
+        revenue_account_id: account, warehouse_code: prod === 'P05' ? null : '100', unit: UNIT[prod],
+        quantity: l.qty, unit_price_jpy: l.unitPrice, sales_amount_jpy: l.amount, tax_rate: VAT[org], tax_amount_jpy: tax,
+        total_amount_jpy: l.amount + tax, cost_price_jpy: l.qty ? round6(costParts[j] / l.qty) : 0, cost_amount_jpy: costParts[j],
+        currency_code: 'JPY', exchange_rate: 1, due_date: addDays(slipDate, 30), load_id: `LOAD-SALES-${p}`
       });
     });
   }
 }
 
-/* ---------- 2. fact_production (MF) ---------- */
+/* ---------- 2. fact_production (MF) — shape of the Production API ----------
+ * The API returns production vouchers (VoucherNo PRO…, lines by RowNo). The trade pattern is set per voucher:
+ *   prd01 "RM to WIP": materials issued from raw-material stock  → qty_out / out_amount
+ *   prd02 "WIP to FG": finished products received into stock     → qty_in  / in_amount
+ * Amounts are at standard cost. The API has no labour hours, so there are none here.
+ * Yield story (IS-007): Line 1 products (P01, P02) use less material per good unit from May 2027.
+ */
+const BOM = { P01: { M01: 0.8 }, P02: { M02: 0.3, M04: 0.2 }, P03: { M01: 2.5, M03: 4 }, P04: { M02: 1.0, M03: 12 } };
 const LINE = { P01: 'L1', P02: 'L1', P03: 'L2', P04: 'L2' };
-const STD_HOURS = { P01: 0.02, P02: 0.03, P03: 0.25, P04: 0.30 };   // standard labour hours per good unit
-const LABOUR_RATE = 3000;                                              // JPY per standard hour
-const eff = Object.fromEntries(ACT.filter((r) => r.account_id === '5040' && r.org_id === 'MF').map((r) => [r.period_id, yen(r.amount)]));
+const PRODS = ['P01', 'P02', 'P03', 'P04'];
+const INV_ACCOUNT = { RM: 'CA017-1', FG: 'CA017-3' };   // CA017-2 = Work In Progress (from the API sample); RM/FG codes assumed
+const TRADE = { prd01: 'RM to WIP', prd02: 'WIP to FG' };
 const shippedBy = {};
 fact_sales.filter((r) => r.product_id !== 'P05').forEach((r) => { const k = `${r.period_id}|${r.product_id}`; shippedBy[k] = (shippedBy[k] || 0) + r.quantity; });
-const fact_production = [];
+const STD_COST = {};                                                   // standard cost per unit, from the sales data
+for (const prod of PRODS) {
+  const rows = fact_sales.filter((r) => r.product_id === prod);
+  STD_COST[prod] = Math.round(rows.reduce((a, r) => a + r.cost_amount_jpy, 0) / rows.reduce((a, r) => a + r.quantity, 0));
+}
+const plan = {};                                                       // period → product → { good, yieldFactor }
 const opening = {};
 for (const p of PERIODS) {
-  const prods = ['P01', 'P02', 'P03', 'P04'];
-  const rows = prods.map((prod) => {
+  plan[p] = {};
+  for (const prod of PRODS) {
     const shipped = shippedBy[`${p}|${prod}`] || 0;
     const open = opening[prod] ?? Math.round(shipped * 0.5);
     let close = Math.round(shipped * rand(0.42, 0.58));
     let good = shipped + close - open;
     if (good < 0) { good = 0; close = open - shipped; }
-    const baseYield = LINE[prod] === 'L1' ? (p >= 202705 ? 0.955 : 0.92) : 0.96;  // IS-007: Line 1 yield 92.0 → 95.5 %
-    const y = baseYield + rand(-0.003, 0.003);
-    const produced = good === 0 ? 0 : Math.round(good / y);
+    const baseYield = LINE[prod] === 'L1' ? (p >= 202705 ? 0.955 : 0.92) : 0.96;
+    plan[p][prod] = { good, y: baseYield + rand(-0.003, 0.003) };
     opening[prod] = close;
-    return { prod, shipped, open, close, good, produced, stdH: round2(good * STD_HOURS[prod]) };
-  });
-  const favorableL1 = p >= 202705;
-  const w = rows.map((r) => r.stdH * (favorableL1 && LINE[r.prod] === 'L1' ? 6 : 1));
-  const parts = splitInt(eff[p] || 0, w);
-  rows.forEach((r, i) => fact_production.push({
-    period_id: p, org_id: 'MF', line_id: LINE[r.prod], product_id: r.prod,
-    opening_stock_qty: r.open, produced_qty: r.produced, good_qty: r.good, scrap_qty: r.produced - r.good,
-    yield_pct: r.produced ? round2((r.good / r.produced) * 100) : null, shipped_qty: r.shipped, closing_stock_qty: r.close,
-    std_labour_hours: r.stdH, actual_labour_hours: round2(r.stdH + parts[i] / LABOUR_RATE),
-    efficiency_variance_jpy: parts[i], load_id: `LOAD-PROD-${p}`
-  }));
+  }
+}
+const fact_production = [];
+for (const p of PERIODS) {
+  const [acctYear, acctTerm] = acct(p);
+  let seq = 0;
+  const weeks = [0, 1, 2, 3];
+  const goodParts = Object.fromEntries(PRODS.map((prod) => [prod, splitInt(plan[p][prod].good, weeks.map(() => rand(0.8, 1.2)))]));
+  for (const w of weeks) {
+    const day = Math.min(lastDay(p), 5 + w * 7 + randInt(0, 2));
+    for (const pattern of ['prd01', 'prd02']) {
+      const voucher = `PRO${String(p).slice(2)}${pad(++seq, 4)}`;
+      let row = 0;
+      const base = { voucher_no: voucher, slip_date: ymd(p, day), acct_year: acctYear, acct_term: acctTerm, period_id: p, org_id: 'MF',
+        plan_type: 'Results', trade_pattern_code: pattern, trade_pattern_name: TRADE[pattern], currency_code: 'JPY', load_id: `LOAD-PROD-${p}` };
+      if (pattern === 'prd01') {                                       // materials issued for this week's output
+        const use = {};
+        for (const prod of PRODS) for (const [m, q] of Object.entries(BOM[prod])) use[m] = (use[m] || 0) + (goodParts[prod][w] * q) / plan[p][prod].y;
+        for (const m of Object.keys(MAT)) {
+          const qty = Math.round(use[m] || 0); if (!qty) continue;
+          const price = MAT[m].std_unit_price_jpy;
+          fact_production.push({ ...base, row_no: ++row, goods_code: m, product_id: null, material_id: m, warehouse_code: 'WH-RM',
+            inventory_account_code: INV_ACCOUNT.RM, unit: MAT[m].unit, qty_in: 0, qty_out: qty, unit_price_jpy: price, in_amount_jpy: 0, out_amount_jpy: qty * price });
+        }
+      } else {                                                         // finished products received
+        for (const prod of PRODS) {
+          const qty = goodParts[prod][w]; if (!qty) continue;
+          fact_production.push({ ...base, row_no: ++row, goods_code: prod, product_id: prod, material_id: null, warehouse_code: 'WH-FG',
+            inventory_account_code: INV_ACCOUNT.FG, unit: 'pcs', qty_in: qty, qty_out: 0, unit_price_jpy: STD_COST[prod], in_amount_jpy: qty * STD_COST[prod], out_amount_jpy: 0 });
+        }
+      }
+    }
+  }
 }
 
-/* ---------- 3. fact_purchase (MF) ---------- */
-const BOM = { P01: { M01: 0.8 }, P02: { M02: 0.3, M04: 0.2 }, P03: { M01: 2.5, M03: 4 }, P04: { M02: 1.0, M03: 12 } };
+/* ---------- 3. fact_purchase (MF) — shape of the Purchase API ----------
+ * One row per voucher line (VoucherNo PUR…, RowNo), linked to its purchase order (BasisVoucherNo PO…).
+ * Like the API there is no standard price: the price variance (account 5030) is
+ *   purchase_amount_jpy − quantity × dim_material.std_unit_price_jpy, calculated in the model.
+ * Foreign-currency purchases keep both amounts, like the API's _Fc / _Sc fields:
+ *   amount_fc in currency_code, purchase_amount_jpy in company currency, exchange_rate between them.
+ */
 const SOURCING = { M01: [['S01', 0.7], ['S02', 0.3]], M02: [['S03', 1]], M03: [['S04', 1]], M04: [['S03', 1]] };
 const LOT = { kg: 10, pcs: 100 };
+const SUP_CURRENCY = { S01: 'USD' };                                        // imported steel is bought in USD; others in JPY
+const usdRate = (p) => round6((p >= 202704 ? 158 : 148) * (1 + rand(-0.01, 0.01)));   // weaker JPY from Apr 2027 (IS-002)
+const PUR_TRADE = { import: ['AP002', 'TRADE CREDITOR - IMPORT'], local: ['AP001', 'TRADE CREDITOR'] };
 const pv = Object.fromEntries(ACT.filter((r) => r.account_id === '5030' && r.org_id === 'MF').map((r) => [r.period_id, yen(r.amount)]));
+const SUP = Object.fromEntries(dim_supplier.map((s) => [s.supplier_id, s]));
 const fact_purchase = [];
-let poSeq = 0;
 for (const p of PERIODS) {
+  const [acctYear, acctTerm] = acct(p);
   const need = {};
-  fact_production.filter((r) => r.period_id === p).forEach((r) => {
-    for (const [m, q] of Object.entries(BOM[r.product_id])) need[m] = (need[m] || 0) + r.produced_qty * q;
-  });
+  fact_production.filter((r) => r.period_id === p && r.material_id).forEach((r) => { need[r.material_id] = (need[r.material_id] || 0) + r.qty_out; });
   const lines = [];
+  const dayOf = {};                                                     // one delivery day per supplier and half-month
   for (const m of Object.keys(MAT)) {
     for (const [sup, share] of SOURCING[m]) {
       for (let rcv = 0; rcv < 2; rcv++) {
         const lot = LOT[MAT[m].unit];
         const qty = Math.max(lot, Math.round((need[m] * share * 0.5 * rand(0.95, 1.05)) / lot) * lot);
-        lines.push({ m, sup, qty, day: rcv === 0 ? randInt(3, 12) : randInt(16, 26), spot: false });
+        const day = (dayOf[`${sup}|${rcv}`] ??= rcv === 0 ? randInt(3, 12) : randInt(16, 26));
+        lines.push({ m, sup, qty, day, rcv, spot: false });
       }
     }
   }
@@ -177,25 +249,41 @@ for (const p of PERIODS) {
   const spotYen = [];
   if (p === 202705) {                                                    // IS-002 / CS-05: three spot lots at a premium in May 2027
     const each = [700000, 660000, 640000];
-    each.forEach((v, i) => { lines.push({ m: 'M01', sup: 'S05', qty: 6000, day: 8 + i * 5, spot: true }); spotYen.push(v); });
+    each.forEach((v, i) => { lines.push({ m: 'M01', sup: 'S05', qty: 6000, day: 8 + i * 5, rcv: 10 + i, spot: true }); spotYen.push(v); });
     V -= each.reduce((a, b) => a + b, 0);
   }
   const imported = p >= 202704;                                          // IS-002 / CS-04: imported steel ~9 % over standard from Apr 2027
   const normal = lines.filter((l) => !l.spot);
   const w = normal.map((l) => l.qty * MAT[l.m].std_unit_price_jpy * (imported && l.m === 'M01' && l.sup === 'S01' ? 8 : 1));
   const parts = splitInt(V, w);
-  let si = 0, ni = 0;
-  lines.sort((a, b) => a.day - b.day).forEach((l) => {
-    const variance = l.spot ? spotYen[si++] : parts[normal.indexOf(l)];
-    ni++;
-    const std = MAT[l.m].std_unit_price_jpy, stdAmt = l.qty * std, amt = stdAmt + variance;
-    fact_purchase.push({
-      po_no: `PO-${p}-${pad(++poSeq, 4)}`, line_no: 1, receipt_date: ymd(p, Math.min(l.day, lastDay(p))), period_id: p, org_id: 'MF',
-      supplier_id: l.sup, material_id: l.m, quantity: l.qty, unit: MAT[l.m].unit, unit_price_jpy: round2(amt / l.qty),
-      purchase_amount_jpy: amt, std_unit_price_jpy: std, std_amount_jpy: stdAmt, price_variance_jpy: variance,
-      is_spot: l.spot, load_id: `LOAD-PUR-${p}`
+  spotYen.forEach((v, i) => { lines.filter((l) => l.spot)[i].variance = v; });
+  normal.forEach((l, i) => { l.variance = parts[i]; });
+  // One voucher per supplier delivery; its lines are the materials delivered together.
+  const vouchers = group(lines, (l) => `${l.sup}|${l.rcv}`);
+  const order = Object.keys(vouchers).sort((a, b) => vouchers[a][0].day - vouchers[b][0].day || a.localeCompare(b));
+  let seq = 0;
+  for (const key of order) {
+    const vLines = vouchers[key];
+    const sup = vLines[0].sup, slipDate = ymd(p, Math.min(vLines[0].day, lastDay(p)));
+    const n = ++seq, yymm = String(p).slice(2);
+    const currency = SUP_CURRENCY[sup] || 'JPY', rate = currency === 'JPY' ? 1 : usdRate(p);
+    const trade = SUP[sup].is_import ? PUR_TRADE.import : PUR_TRADE.local;
+    const vat = SUP[sup].is_import ? 0 : 0.07;                          // domestic purchases VAT 7 %; imports 0 % on the invoice
+    vLines.forEach((l, i) => {
+      const amt = l.qty * MAT[l.m].std_unit_price_jpy + l.variance;      // company-currency amount (ties to 5030 via the standard price)
+      const amountFc = currency === 'JPY' ? amt : Math.round((amt / rate) * 100) / 100;
+      const tax = Math.round(amt * vat);
+      fact_purchase.push({
+        voucher_no: `PUR${yymm}${pad(n, 4)}`, row_no: i + 1, slip_date: slipDate, acct_year: acctYear, acct_term: acctTerm, period_id: p,
+        org_id: 'MF', trade_pattern_code: trade[0], trade_pattern_name: trade[1], approve_status: 'Approved',
+        po_voucher_no: `PO${yymm}${pad(n, 4)}`, supplier_id: sup, goods_code: l.m, material_id: l.m, goods_type_name: 'Raw Mat',
+        purchase_account_code: 'C0001', inventory_account_code: 'CA017-1', warehouse_code: '100', unit: MAT[l.m].unit,
+        quantity: l.qty, unit_price_fc: round6(amountFc / l.qty), currency_code: currency, exchange_rate: rate, amount_fc: amountFc,
+        purchase_amount_jpy: amt, tax_rate: vat, tax_amount_jpy: tax, total_amount_jpy: amt + tax,
+        due_date: addDays(slipDate, 30), load_id: `LOAD-PUR-${p}`
+      });
     });
-  });
+  }
 }
 
 /* ---------- 4. fact_expense_journal (SG&A) ---------- */
@@ -230,6 +318,39 @@ ACT.filter((r) => /^60/.test(r.account_id)).sort((a, b) => a.period_id - b.perio
     });
   });
 
+/* ---------- 5. src_pl_report — shape of the Profit/Loss API ----------
+ * The API returns a P&L report, one call per month and department: heading rows (Indent 0, no AcCode, zeros)
+ * and account rows (Indent 1) with TotalBL (year to date before the month), Amount (the month) and
+ * Total (= TotalBL + Amount). Sales are positive and costs negative. The rows carry no period or department,
+ * so the pipeline adds acct_year / acct_term / org_id from the request. fact_financial (ACT) is built from it.
+ */
+const DIM_ACCOUNT = read('dim_account');
+const PL_SECTIONS = [['REVENUE', 'NET SALES'], ['COGS', 'COST OF SALES'], ['SGA', 'SELLING AND ADMINISTRATIVE EXPENSES']];
+const plMonth = {};
+ACT.forEach((r) => { const k = `${r.period_id}|${r.org_id}|${r.account_id}`; plMonth[k] = (plMonth[k] || 0) + yen(r.amount); });
+const src_pl_report = [];
+for (const org of [...new Set(ACT.map((r) => r.org_id))].sort()) {
+  for (const p of PERIODS) {
+    const [acctYear, acctTerm] = acct(p);
+    const fyMonths = PERIODS.filter((q) => acct(q)[0] === acctYear);
+    const orgAccounts = new Set(ACT.filter((r) => r.org_id === org && fyMonths.includes(r.period_id)).map((r) => r.account_id));
+    let seq = 0;
+    const base = { acct_year: acctYear, acct_term: acctTerm, period_id: p, org_id: org, load_id: `LOAD-PL-${p}` };
+    for (const [cls, heading] of PL_SECTIONS) {
+      const accts = DIM_ACCOUNT.filter((a) => a.account_class === cls && orgAccounts.has(a.account_id));
+      if (!accts.length) continue;
+      src_pl_report.push({ ...base, row_seq: ++seq, indent: 0, dc_type: 0, account_code: null, sub_code: null, account_name: heading, balance_before: 0, amount: 0, total: 0 });
+      for (const a of accts) {
+        const sign = cls === 'REVENUE' ? 1 : -1;
+        const before = fyMonths.filter((q) => q < p).reduce((t, q) => t + (plMonth[`${q}|${org}|${a.account_id}`] || 0), 0) * sign;
+        const amount = (plMonth[`${p}|${org}|${a.account_id}`] || 0) * sign;
+        src_pl_report.push({ ...base, row_seq: ++seq, indent: 1, dc_type: 0, account_code: a.account_id, sub_code: null,
+          account_name: `    ${a.account_name.toUpperCase()}`, balance_before: before, amount, total: before + amount });
+      }
+    }
+  }
+}
+
 /* ---------- reconciliation (fails the build on any mismatch) ---------- */
 const errors = [];
 const sumBy = (rows, keyFn, valFn) => rows.reduce((m, r) => { const k = keyFn(r); m[k] = (m[k] || 0) + valFn(r); return m; }, {});
@@ -239,25 +360,38 @@ function same(label, a, b) {
 const k4 = (r, acct) => `${r.period_id}|${r.org_id}|${r.customer_id}|${r.product_id}|${acct}`;
 same('Sales revenue', sumBy(fact_sales, (r) => k4(r, r.revenue_account_id), (r) => r.sales_amount_jpy),
   sumBy(ACT.filter((r) => /^40/.test(r.account_id)), (r) => k4(r, r.account_id), (r) => yen(r.amount)));
-same('Sales standard cost', sumBy(fact_sales, (r) => k4(r, '5010'), (r) => r.std_cost_jpy),
+same('Sales cost of goods', sumBy(fact_sales, (r) => k4(r, '5010'), (r) => r.cost_amount_jpy),
   sumBy(ACT.filter((r) => r.account_id === '5010'), (r) => k4(r, '5010'), (r) => yen(r.amount)));
-same('Purchase price variance', sumBy(fact_purchase, (r) => r.period_id, (r) => r.price_variance_jpy), pv);
-same('Production efficiency variance', sumBy(fact_production, (r) => r.period_id, (r) => r.efficiency_variance_jpy), eff);
+same('Purchase price variance', sumBy(fact_purchase, (r) => r.period_id, (r) => r.purchase_amount_jpy - r.quantity * MAT[r.material_id].std_unit_price_jpy), pv);
+same('P&L report (Amount, sign by account class)',
+  sumBy(src_pl_report.filter((r) => r.account_code), (r) => `${r.period_id}|${r.org_id}|${r.account_code}`,
+    (r) => r.amount * (DIM_ACCOUNT.find((a) => a.account_id === r.account_code).account_class === 'REVENUE' ? 1 : -1)),
+  plMonth);
+for (const r of src_pl_report) if (r.total !== r.balance_before + r.amount) errors.push(`P&L report total ${r.period_id} ${r.org_id} ${r.account_code}`);
 same('Expense journal', sumBy(fact_expense_journal, (r) => `${r.period_id}|${r.org_id}|${r.account_id}`, (r) => r.amount_jpy),
   sumBy(ACT.filter((r) => /^60/.test(r.account_id)), (r) => `${r.period_id}|${r.org_id}|${r.account_id}`, (r) => yen(r.amount)));
-const prodPrev = {};
-for (const r of fact_production) {
-  if (r.closing_stock_qty !== r.opening_stock_qty + r.good_qty - r.shipped_qty) errors.push(`Stock roll ${r.period_id} ${r.product_id}`);
-  if (r.closing_stock_qty < 0) errors.push(`Negative stock ${r.period_id} ${r.product_id}`);
-  if (prodPrev[r.product_id] !== undefined && prodPrev[r.product_id] !== r.opening_stock_qty) errors.push(`Opening ≠ previous closing ${r.period_id} ${r.product_id}`);
-  prodPrev[r.product_id] = r.closing_stock_qty;
+// Production: finished goods received must cover what was sold (stock never negative), and amounts = qty × standard price.
+const fgStock = {};
+for (const p of PERIODS) {
+  for (const prod of PRODS) {
+    const received = fact_production.filter((r) => r.period_id === p && r.product_id === prod).reduce((a, r) => a + r.qty_in, 0);
+    if (received !== plan[p][prod].good) errors.push(`Production received ${p} ${prod}: ${received} vs ${plan[p][prod].good}`);
+    fgStock[prod] = (fgStock[prod] ?? Math.round((shippedBy[`${PERIODS[0]}|${prod}`] || 0) * 0.5)) + received - (shippedBy[`${p}|${prod}`] || 0);
+    if (fgStock[prod] < 0) errors.push(`Negative finished-goods stock ${p} ${prod}`);
+  }
 }
-same('Shipped vs sold quantity', sumBy(fact_production, (r) => `${r.period_id}|${r.product_id}`, (r) => r.shipped_qty), shippedBy);
-for (const r of fact_purchase) if (r.purchase_amount_jpy !== r.std_amount_jpy + r.price_variance_jpy || r.purchase_amount_jpy <= 0) errors.push(`Purchase line ${r.po_no}`);
+for (const r of fact_production) {
+  if (r.in_amount_jpy !== r.qty_in * r.unit_price_jpy || r.out_amount_jpy !== r.qty_out * r.unit_price_jpy) errors.push(`Production amount ${r.voucher_no}/${r.row_no}`);
+  if ((r.qty_in > 0) === (r.qty_out > 0)) errors.push(`Production line must be in or out ${r.voucher_no}/${r.row_no}`);
+}
+for (const r of fact_purchase) {
+  if (r.purchase_amount_jpy <= 0 || r.total_amount_jpy !== r.purchase_amount_jpy + r.tax_amount_jpy) errors.push(`Purchase line ${r.voucher_no}/${r.row_no}`);
+  if (Math.abs(r.amount_fc * r.exchange_rate - r.purchase_amount_jpy) > Math.max(1, r.exchange_rate)) errors.push(`Purchase FX ${r.voucher_no}/${r.row_no}`);
+}
 
 /* ---------- table spec: one source for CSV columns and notebook schemas ---------- */
 const S = 'STRING', I = 'INT', B = 'BIGINT', BOOL = 'BOOLEAN', D = 'DATE', TS = 'TIMESTAMP';
-const M2 = 'DECIMAL(18,2)', M4 = 'DECIMAL(18,4)', J = 'DECIMAL(18,0)';
+const M2 = 'DECIMAL(18,2)', M4 = 'DECIMAL(18,4)', J = 'DECIMAL(18,0)', Q3 = 'DECIMAL(18,3)', P6 = 'DECIMAL(18,6)', R4 = 'DECIMAL(9,4)', R9 = 'DECIMAL(18,9)';
 const TABLES = [
   // existing gold tables (docs/data-model.md §3)
   ['dim_organization', 'Organizations (company → division → department)', read('dim_organization'), { org_id: S, org_code: S, org_name: S, parent_org_id: S, org_level: I, org_path: S, is_leaf: BOOL, sort_order: I }],
@@ -279,10 +413,11 @@ const TABLES = [
   // new: accounting source detail
   ['dim_material', 'Purchased materials (new)', dim_material, { material_id: S, material_name: S, material_group: S, unit: S, std_unit_price_jpy: M2 }],
   ['dim_supplier', 'Suppliers (new)', dim_supplier, { supplier_id: S, supplier_name: S, country: S, is_import: BOOL, supplier_type: S }],
-  ['fact_sales', 'Sales API: invoice lines, whole JPY (new)', fact_sales, { invoice_no: S, line_no: I, invoice_date: D, period_id: I, org_id: S, customer_id: S, product_id: S, revenue_account_id: S, quantity: B, unit: S, unit_price_jpy: M2, sales_amount_jpy: J, std_cost_jpy: J, load_id: S }],
-  ['fact_purchase', 'Purchase API: goods receipts, whole JPY (new)', fact_purchase, { po_no: S, line_no: I, receipt_date: D, period_id: I, org_id: S, supplier_id: S, material_id: S, quantity: B, unit: S, unit_price_jpy: M2, purchase_amount_jpy: J, std_unit_price_jpy: M2, std_amount_jpy: J, price_variance_jpy: J, is_spot: BOOL, load_id: S }],
-  ['fact_production', 'Production API: monthly output and inventory per product (new)', fact_production, { period_id: I, org_id: S, line_id: S, product_id: S, opening_stock_qty: B, produced_qty: B, good_qty: B, scrap_qty: B, yield_pct: M2, shipped_qty: B, closing_stock_qty: B, std_labour_hours: M2, actual_labour_hours: M2, efficiency_variance_jpy: J, load_id: S }],
-  ['fact_expense_journal', 'Expenses API: SG&A journal lines, whole JPY (new)', fact_expense_journal, { journal_no: S, line_no: I, posting_date: D, period_id: I, org_id: S, account_id: S, expense_category: S, vendor_name: S, description: S, amount_jpy: J, load_id: S }]
+  ['fact_sales', 'Sales API: voucher lines (SAL…), whole JPY (new)', fact_sales, { voucher_no: S, row_no: I, slip_date: D, acct_year: I, acct_term: I, period_id: I, org_id: S, trade_pattern_code: S, trade_pattern_name: S, approve_status: S, customer_id: S, goods_code: S, product_id: S, goods_type_name: S, revenue_account_id: S, warehouse_code: S, unit: S, quantity: Q3, unit_price_jpy: P6, sales_amount_jpy: J, tax_rate: R4, tax_amount_jpy: J, total_amount_jpy: J, cost_price_jpy: P6, cost_amount_jpy: J, currency_code: S, exchange_rate: R9, due_date: D, load_id: S }],
+  ['fact_purchase', 'Purchase API: voucher lines (PUR…), no standard price, whole JPY plus foreign-currency amount (new)', fact_purchase, { voucher_no: S, row_no: I, slip_date: D, acct_year: I, acct_term: I, period_id: I, org_id: S, trade_pattern_code: S, trade_pattern_name: S, approve_status: S, po_voucher_no: S, supplier_id: S, goods_code: S, material_id: S, goods_type_name: S, purchase_account_code: S, inventory_account_code: S, warehouse_code: S, unit: S, quantity: Q3, unit_price_fc: P6, currency_code: S, exchange_rate: R9, amount_fc: M2, purchase_amount_jpy: J, tax_rate: R4, tax_amount_jpy: J, total_amount_jpy: J, due_date: D, load_id: S }],
+  ['fact_production', 'Production API: voucher lines, RM to WIP (materials out) and WIP to FG (products in), standard cost, whole JPY (new)', fact_production, { voucher_no: S, row_no: I, slip_date: D, acct_year: I, acct_term: I, period_id: I, org_id: S, plan_type: S, trade_pattern_code: S, trade_pattern_name: S, goods_code: S, product_id: S, material_id: S, warehouse_code: S, inventory_account_code: S, unit: S, qty_in: Q3, qty_out: Q3, unit_price_jpy: M2, in_amount_jpy: J, out_amount_jpy: J, currency_code: S, load_id: S }],
+  ['fact_expense_journal', 'Expenses API: SG&A journal lines, whole JPY (new)', fact_expense_journal, { journal_no: S, line_no: I, posting_date: D, period_id: I, org_id: S, account_id: S, expense_category: S, vendor_name: S, description: S, amount_jpy: J, load_id: S }],
+  ['src_pl_report', 'Profit/Loss API: P&L report rows per month and department, JPY, sales + / costs - (new; feeds fact_financial ACT)', src_pl_report, { acct_year: I, acct_term: I, period_id: I, org_id: S, row_seq: I, indent: I, dc_type: I, account_code: S, sub_code: S, account_name: S, balance_before: M2, amount: M2, total: M2, load_id: S }]
 ];
 for (const [name, , rows, cols] of TABLES) {
   const dataCols = new Set(rows.flatMap((r) => Object.keys(r)));
@@ -324,8 +459,9 @@ Generated by \`fabric/tools/generate-fabric-mock-data.mjs\` — **do not edit by
 **Before you run:** attach the Lakehouse (left panel → Lakehouses → Add) and upload the \`mock-data\` folder to its **Files** area.
 Running it again replaces every table (overwrite), so it is safe to repeat.
 
-SIMULATED DATA. \`fact_financial\` is in JPY millions; the new detail tables (\`fact_sales\`, \`fact_purchase\`,
-\`fact_production\`, \`fact_expense_journal\`) are in whole JPY and add up exactly to \`fact_financial\` actuals.`),
+SIMULATED DATA. \`fact_financial\` is in JPY millions; the detail tables are in whole JPY. \`fact_sales\`,
+\`fact_purchase\` and \`fact_expense_journal\` add up exactly to \`fact_financial\` actuals. \`fact_production\` holds
+production vouchers (materials issued, products received) at standard cost; it has no P&L account of its own.`),
     code(`SOURCE = "Files/mock-data"
 
 # table name: (Spark schema, expected row count)
@@ -357,10 +493,11 @@ WITH pl AS (
   FROM fact_financial WHERE scenario_id = 'ACT' GROUP BY account_id
 ), detail AS (
   SELECT revenue_account_id AS account_id, SUM(sales_amount_jpy) AS detail_jpy, 'fact_sales (revenue)' AS source FROM fact_sales GROUP BY revenue_account_id
-  UNION ALL SELECT '5010', SUM(std_cost_jpy), 'fact_sales (standard cost)' FROM fact_sales
-  UNION ALL SELECT '5030', SUM(price_variance_jpy), 'fact_purchase (price variance)' FROM fact_purchase
-  UNION ALL SELECT '5040', SUM(efficiency_variance_jpy), 'fact_production (efficiency variance)' FROM fact_production
+  UNION ALL SELECT '5010', SUM(cost_amount_jpy), 'fact_sales (cost of goods sold)' FROM fact_sales
+  UNION ALL SELECT '5030', SUM(p.purchase_amount_jpy - p.quantity * m.std_unit_price_jpy), 'fact_purchase (amount - qty x standard price)' FROM fact_purchase p JOIN dim_material m ON p.material_id = m.material_id
   UNION ALL SELECT account_id, SUM(amount_jpy), 'fact_expense_journal' FROM fact_expense_journal GROUP BY account_id
+  UNION ALL SELECT r.account_code, CAST(SUM(CASE WHEN a.account_class = 'REVENUE' THEN r.amount ELSE -r.amount END) AS DECIMAL(18,0)), 'src_pl_report (P&L API)'
+    FROM src_pl_report r JOIN dim_account a ON r.account_code = a.account_id GROUP BY r.account_code
 )
 SELECT d.source, d.account_id, p.pl_jpy, d.detail_jpy, d.detail_jpy - p.pl_jpy AS difference
 FROM detail d JOIN pl p USING (account_id)

@@ -141,17 +141,18 @@
 > twice (already inside actuals).
 
 ### 3.3 Accounting source detail (draft, 2026-12-01)
-The accounting system API has five tables. Profit/Loss feeds `fact_financial` (scenario `ACT`); the other four keep the
+The accounting system API has five tables. Profit/Loss lands as `src_pl_report` and feeds `fact_financial` (scenario `ACT`); the other four keep the
 quantities the P&L lacks. Detail tables are in **whole JPY** (`DECIMAL(18,0)`) and must add up to `fact_financial`
 actuals; the load checks this (`fabric/notebooks/01_load_mock_data.ipynb`). Columns are a draft until the real API
 field lists arrive. Mock data and load steps: `fabric/README.md`.
 
 | Table | Grain | Key columns | Reconciles to |
 |---|---|---|---|
-| `fact_sales` | invoice line | invoice_no, line_no, invoice_date, period_id, org_id, customer_id, product_id, revenue_account_id, quantity, unit, unit_price_jpy, sales_amount_jpy, std_cost_jpy, load_id | 4010/4020 and 5010 per org × customer × product × month |
-| `fact_purchase` | goods receipt line | po_no, line_no, receipt_date, period_id, org_id, supplier_id, material_id, quantity, unit, unit_price_jpy, purchase_amount_jpy, std_unit_price_jpy, std_amount_jpy, price_variance_jpy, is_spot, load_id | 5030 (material price variance) per month |
-| `fact_production` | month × product | period_id, org_id, line_id, product_id, opening/closing_stock_qty, produced_qty, good_qty, scrap_qty, yield_pct, shipped_qty, std/actual_labour_hours, efficiency_variance_jpy, load_id | 5040 (efficiency variance) per month; shipped = sold quantity |
+| `fact_sales` | sales voucher line (API: VoucherNo, RowNo) | voucher_no, row_no, slip_date, acct_year, acct_term, period_id, org_id, trade_pattern_code, trade_pattern_name, approve_status, customer_id, goods_code, product_id, goods_type_name, revenue_account_id (API Goods_ac_Code), warehouse_code, unit, quantity, unit_price_jpy, sales_amount_jpy (TaxableAmount_Sc), tax_rate, tax_amount_jpy, total_amount_jpy, cost_price_jpy, cost_amount_jpy (OutGoing_Amount), currency_code, exchange_rate, due_date, load_id | 4010/4020 (sales_amount) and 5010 (cost_amount) per org × customer × product × month |
+| `fact_purchase` | purchase voucher line (API: VoucherNo, RowNo) | voucher_no, row_no, slip_date, acct_year, acct_term, period_id, org_id, trade_pattern_code, trade_pattern_name, approve_status, po_voucher_no (BasisVoucherNo), supplier_id (CorrespCode), goods_code, material_id, goods_type_name, purchase_account_code (Goods_ac_Code), inventory_account_code (Inv_ac_Code), warehouse_code, unit, quantity, unit_price_fc, currency_code, exchange_rate, amount_fc (InpAmount_Fc), purchase_amount_jpy (TaxableAmount_Sc), tax_rate, tax_amount_jpy, total_amount_jpy, due_date, load_id. No standard price (the API has none). | 5030 = purchase_amount_jpy − quantity × dim_material.std_unit_price_jpy, per month |
+| `fact_production` | production voucher line (API: VoucherNo, RowNo) | voucher_no, row_no, slip_date, acct_year, acct_term, period_id, org_id, plan_type, trade_pattern_code (`prd01` RM to WIP / `prd02` WIP to FG), trade_pattern_name, goods_code, product_id, material_id, warehouse_code, inventory_account_code, unit, qty_in, qty_out, unit_price_jpy, in_amount_jpy, out_amount_jpy, currency_code, load_id | No P&L account (inventory movements at standard cost); products received cover sold quantity |
 | `fact_expense_journal` | journal line | journal_no, line_no, posting_date, period_id, org_id, account_id, expense_category, vendor_name, description, amount_jpy, load_id | 6010–6050 per org × account × month |
+| `src_pl_report` | P&L report row per month × department (API returns no period or department: the pipeline adds them from the request) | acct_year, acct_term, period_id, org_id, row_seq, indent (0 = heading, no account), dc_type, account_code (AcCode), sub_code, account_name (AcName, indented), balance_before (TotalBL = YTD before the month), amount (the month), total (= balance_before + amount), load_id. Sales positive, costs negative. Not in the semantic model. | amount × (REVENUE +1, else −1) = fact_financial ACT per org × account × month |
 | `dim_supplier` | supplier | supplier_id, supplier_name, country, is_import, supplier_type (`CONTRACT`/`SPOT`) | |
 | `dim_material` | material | material_id, material_name, material_group, unit, std_unit_price_jpy | |
 

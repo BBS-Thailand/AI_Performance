@@ -28,3 +28,14 @@ services:
     enabled: false
   functions:
     enabled: false
+connectors:
+  - name: sm_aims
+    type: fabric-semanticmodel
+    config:
+      workspaceId: 11fd9b43-93fc-4480-b890-d2259b9035a1
+      itemId: 892c3728-c2a2-4395-91a8-00f6535c7259
+    auth:
+      type: delegated
+    version: "1"
+    operations:
+      - name: executeQuery

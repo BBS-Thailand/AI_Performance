@@ -136,7 +136,8 @@ RELATIONSHIPS = [
     ("fact_purchase", "material_id", "dim_material", "material_id"),
     ("fact_production", "period_id", "dim_fiscal_period", "period_id"),
     ("fact_production", "org_id", "dim_organization", "org_id"),
-    ("fact_production", "product_id", "dim_product", "product_id"),
+    ("fact_production", "product_id", "dim_product", "product_id"),      # products received (WIP to FG); blank on material lines
+    ("fact_production", "material_id", "dim_material", "material_id"),  # materials issued (RM to WIP); blank on product lines
     ("fact_expense_journal", "period_id", "dim_fiscal_period", "period_id"),
     ("fact_expense_journal", "org_id", "dim_organization", "org_id"),
     ("fact_expense_journal", "account_id", "dim_account", "account_id"),
@@ -145,7 +146,8 @@ RELATIONSHIPS = [
 # Columns that are numbers but must never be summed (IDs, months, sort orders).
 NO_SUM = {"period_id", "as_of_period_id", "fiscal_year", "fiscal_month_no", "fiscal_quarter", "calendar_year",
           "calendar_month", "org_level", "sort_order", "favorable_direction", "sign", "line_no", "importance_rank",
-          "decimals", "training_from", "training_to", "training_months", "interval_level"}
+          "decimals", "training_from", "training_to", "training_months", "interval_level", "row_no", "acct_year",
+          "acct_term"}
 
 # Sort text columns by their sort_order column.
 SORT_BY = [("dim_organization", "org_name"), ("dim_account", "account_name"), ("dim_metric", "metric_name")]
@@ -161,9 +163,10 @@ MEASURES = [
     ("fact_financial", "Metric Value", "P&L", M, """
 IF ( HASONEVALUE ( dim_metric[metric_id] ),
     SUMX ( account_metric_map,
-        account_metric_map[sign]
+        VAR acc = account_metric_map[account_id]
+        RETURN account_metric_map[sign]
             * CALCULATE ( SUM ( fact_financial[amount] ),
-                  KEEPFILTERS ( dim_account[account_id] = account_metric_map[account_id] ) ) ) )"""),
+                  KEEPFILTERS ( dim_account[account_id] = acc ) ) ) )"""),
     ("fact_financial", "Actual Month", "P&L", M, """
 CALCULATE ( [Metric Value], dim_scenario[scenario_id] = "ACT" )"""),
     ("fact_financial", "Budget Month", "P&L", M, """
@@ -202,9 +205,10 @@ VAR run  = CALCULATE ( MAX ( fact_baseline_forecast[forecast_run_id] ),
                fact_baseline_forecast[as_of_period_id] = asOf )
 RETURN IF ( HASONEVALUE ( dim_metric[metric_id] ),
     SUMX ( account_metric_map,
-        account_metric_map[sign]
+        VAR acc = account_metric_map[account_id]
+        RETURN account_metric_map[sign]
             * CALCULATE ( SUM ( fact_baseline_forecast[amount] ),
-                  KEEPFILTERS ( dim_account[account_id] = account_metric_map[account_id] ),
+                  KEEPFILTERS ( dim_account[account_id] = acc ),
                   REMOVEFILTERS ( dim_fiscal_period ), dim_fiscal_period[fiscal_year] = fy,
                   fact_baseline_forecast[forecast_run_id] = run ) ) )"""),
     ("fact_baseline_forecast", "Baseline vs Budget", "Forecast", M, """
@@ -213,32 +217,38 @@ RETURN IF ( HASONEVALUE ( dim_metric[metric_id] ),
     # ---------- Sales (fact_sales, JPY) ----------
     ("fact_sales", "Sales Quantity", "Sales", Q, "SUM ( fact_sales[quantity] )"),
     ("fact_sales", "Sales Amount (JPY M)", "Sales", M, "DIVIDE ( SUM ( fact_sales[sales_amount_jpy] ), 1000000 )"),
-    ("fact_sales", "Standard Cost of Sales (JPY M)", "Sales", M, "DIVIDE ( SUM ( fact_sales[std_cost_jpy] ), 1000000 )"),
-    ("fact_sales", "Sales Margin (JPY M)", "Sales", M, "[Sales Amount (JPY M)] - [Standard Cost of Sales (JPY M)]"),
+    ("fact_sales", "Cost of Sales (JPY M)", "Sales", M, "DIVIDE ( SUM ( fact_sales[cost_amount_jpy] ), 1000000 )"),
+    ("fact_sales", "Sales Margin (JPY M)", "Sales", M, "[Sales Amount (JPY M)] - [Cost of Sales (JPY M)]"),
     ("fact_sales", "Sales Margin %", "Sales", P, "DIVIDE ( [Sales Margin (JPY M)], [Sales Amount (JPY M)] )"),
     ("fact_sales", "Average Selling Price (JPY)", "Sales", Y, "DIVIDE ( SUM ( fact_sales[sales_amount_jpy] ), SUM ( fact_sales[quantity] ) )"),
-    ("fact_sales", "Invoice Count", "Sales", Q, "DISTINCTCOUNT ( fact_sales[invoice_no] )"),
+    ("fact_sales", "Sales Voucher Count", "Sales", Q, "DISTINCTCOUNT ( fact_sales[voucher_no] )"),
+    ("fact_sales", "Sales incl. VAT (JPY M)", "Sales", M, "DIVIDE ( SUM ( fact_sales[total_amount_jpy] ), 1000000 )"),
 
     # ---------- Purchase (fact_purchase, JPY) ----------
     ("fact_purchase", "Purchase Quantity", "Purchase", Q, "SUM ( fact_purchase[quantity] )"),
     ("fact_purchase", "Purchase Amount (JPY M)", "Purchase", M, "DIVIDE ( SUM ( fact_purchase[purchase_amount_jpy] ), 1000000 )"),
-    ("fact_purchase", "Standard Purchase Amount (JPY M)", "Purchase", M, "DIVIDE ( SUM ( fact_purchase[std_amount_jpy] ), 1000000 )"),
-    ("fact_purchase", "Purchase Price Variance (JPY M)", "Purchase", M, "DIVIDE ( SUM ( fact_purchase[price_variance_jpy] ), 1000000 )"),
-    ("fact_purchase", "Purchase Price Variance %", "Purchase", P, "DIVIDE ( SUM ( fact_purchase[price_variance_jpy] ), SUM ( fact_purchase[std_amount_jpy] ) )"),
+    ("fact_purchase", "Standard Purchase Amount (JPY M)", "Purchase", M, "DIVIDE ( SUMX ( fact_purchase, fact_purchase[quantity] * RELATED ( dim_material[std_unit_price_jpy] ) ), 1000000 )"),
+    ("fact_purchase", "Purchase Price Variance (JPY M)", "Purchase", M, "[Purchase Amount (JPY M)] - [Standard Purchase Amount (JPY M)]"),
+    ("fact_purchase", "Purchase Price Variance %", "Purchase", P, "DIVIDE ( [Purchase Price Variance (JPY M)], [Standard Purchase Amount (JPY M)] )"),
     ("fact_purchase", "Average Purchase Price (JPY)", "Purchase", Y, "DIVIDE ( SUM ( fact_purchase[purchase_amount_jpy] ), SUM ( fact_purchase[quantity] ) )"),
-    ("fact_purchase", "Spot Purchase Amount (JPY M)", "Purchase", M, "CALCULATE ( [Purchase Amount (JPY M)], fact_purchase[is_spot] = TRUE () )"),
+    ("fact_purchase", "Spot Purchase Amount (JPY M)", "Purchase", M, """
+CALCULATE ( [Purchase Amount (JPY M)], dim_supplier[supplier_type] = "SPOT" )"""),
+    ("fact_purchase", "Imported Purchase Amount (JPY M)", "Purchase", M, """
+CALCULATE ( [Purchase Amount (JPY M)], dim_supplier[is_import] = TRUE () )"""),
+    ("fact_purchase", "Purchase Voucher Count", "Purchase", Q, "DISTINCTCOUNT ( fact_purchase[voucher_no] )"),
 
     # ---------- Production (fact_production) ----------
-    ("fact_production", "Produced Quantity", "Production", Q, "SUM ( fact_production[produced_qty] )"),
-    ("fact_production", "Good Quantity", "Production", Q, "SUM ( fact_production[good_qty] )"),
-    ("fact_production", "Scrap Quantity", "Production", Q, "SUM ( fact_production[scrap_qty] )"),
-    ("fact_production", "Yield %", "Production", P, "DIVIDE ( SUM ( fact_production[good_qty] ), SUM ( fact_production[produced_qty] ) )"),
-    ("fact_production", "Shipped Quantity", "Production", Q, "SUM ( fact_production[shipped_qty] )"),
-    ("fact_production", "Closing Stock Quantity", "Production", Q, """
-VAR lastPeriod = MAX ( fact_production[period_id] )
-RETURN CALCULATE ( SUM ( fact_production[closing_stock_qty] ), fact_production[period_id] = lastPeriod )"""),
-    ("fact_production", "Labour Efficiency %", "Production", P, "DIVIDE ( SUM ( fact_production[std_labour_hours] ), SUM ( fact_production[actual_labour_hours] ) )"),
-    ("fact_production", "Efficiency Variance (JPY M)", "Production", M, "DIVIDE ( SUM ( fact_production[efficiency_variance_jpy] ), 1000000 )"),
+    ("fact_production", "Produced Quantity", "Production", Q, """
+CALCULATE ( SUM ( fact_production[qty_in] ), fact_production[trade_pattern_code] = "prd02" )"""),
+    ("fact_production", "Production Value (JPY M)", "Production", M, """
+DIVIDE ( CALCULATE ( SUM ( fact_production[in_amount_jpy] ), fact_production[trade_pattern_code] = "prd02" ), 1000000 )"""),
+    ("fact_production", "Material Issued Quantity", "Production", Q, """
+CALCULATE ( SUM ( fact_production[qty_out] ), fact_production[trade_pattern_code] = "prd01" )"""),
+    ("fact_production", "Material Issued (JPY M)", "Production", M, """
+DIVIDE ( CALCULATE ( SUM ( fact_production[out_amount_jpy] ), fact_production[trade_pattern_code] = "prd01" ), 1000000 )"""),
+    ("fact_production", "Material to Output %", "Production", P, """
+DIVIDE ( [Material Issued (JPY M)], [Production Value (JPY M)] )"""),
+    ("fact_production", "Production Voucher Count", "Production", Q, "DISTINCTCOUNT ( fact_production[voucher_no] )"),
 
     # ---------- Expenses (fact_expense_journal, JPY) ----------
     ("fact_expense_journal", "Expense Amount (JPY M)", "Expenses", M, "DIVIDE ( SUM ( fact_expense_journal[amount_jpy] ), 1000000 )"),
@@ -349,8 +359,8 @@ SUMMARIZECOLUMNS (
     "Sales qty", [Sales Quantity],
     "Avg price (JPY)", [Average Selling Price (JPY)],
     "Price variance (JPY M)", [Purchase Price Variance (JPY M)],
-    "Yield %", [Yield %],
-    "Closing stock", [Closing Stock Quantity]
+    "Produced qty", [Produced Quantity],
+    "Material to output %", [Material to Output %]
 )
 ORDER BY dim_fiscal_period[period_id]""")
 display(detail)
