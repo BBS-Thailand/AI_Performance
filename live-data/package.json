@@ -1,0 +1,19 @@
+{
+  "name": "aims-live-data",
+  "private": true,
+  "type": "module",
+  "description": "Builds mockup/js/live-data.js: signs in with Fabric and loads financial tables from the sm_aims semantic model through the Rayfin connector.",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "@microsoft/rayfin-auth": "2.1.0",
+    "@microsoft/rayfin-auth-provider-fabric": "2.1.0",
+    "@microsoft/rayfin-client": "2.1.0",
+    "@microsoft/rayfin-connector-fabric-semanticmodel": "2.1.0",
+    "@microsoft/rayfin-connectors": "2.1.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.24.2"
+  }
+}

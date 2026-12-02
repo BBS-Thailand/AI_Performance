@@ -35,6 +35,9 @@
   <script src="js/chat.js"></script>
   <script src="js/aichat.js"></script>
   <script src="js/screens/c03.js"></script>
-  <script>App.start();</script>
+  <!-- On the Fabric app host: sign in and load the financial tables from the sm_aims semantic model
+       (built from live-data/). Anywhere else the app starts at once on the simulated data. -->
+  <script src="js/live-data.js"></script>
+  <script>if (window.AimsLive) AimsLive.boot(() => App.start()); else App.start();</script>
 </body>
 </html>
