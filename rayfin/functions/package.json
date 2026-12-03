@@ -1,0 +1,22 @@
+{
+  "name": "rayfin-functions",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/src/function_app.js",
+  "scripts": {
+    "build": "tsc --build",
+    "build:watch": "tsc --build --watch",
+    "clean": "rimraf dist"
+  },
+  "dependencies": {
+    "@microsoft/fabric-user-data-functions": "2.1.0",
+    "mssql": "^12.8.4"
+  },
+  "devDependencies": {
+    "@types/mssql": "^12.3.2",
+    "@types/node": "^20.19.43",
+    "rimraf": "^6.0.0",
+    "typescript": "^5.8.0"
+  }
+}

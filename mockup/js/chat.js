@@ -407,6 +407,7 @@
       onText(text);
       return { text, model: null, demo: true, unknown: [] };
     }
+    if (A.Usage.overLimit()) throw new Error(t('us_blocked'));
     let Anthropic;
     try { Anthropic = await loadSdk(); } catch (e) { throw new Error(t('c3_err_sdk')); }
     const client = new Anthropic({ apiKey: settings.key, dangerouslyAllowBrowser: true });
@@ -421,6 +422,7 @@
       const stream = client.messages.stream(body);
       stream.on('text', (_d, snap) => onText(snap));
       const final = await stream.finalMessage();
+      A.Usage.record('action_chat', [A.Usage.callFrom(final, model)]);
       if (final.stop_reason === 'refusal') throw new Error(t('c3_err_refusal'));
       const text = final.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
       return { text, model, demo: false, unknown: unknownNumbers(text, context) };
@@ -438,6 +440,7 @@
     const hit = storedTranslation(msg.message_id, lang);
     if (hit) return hit.body;
     if (!settings.key) throw new Error(t('c3_tr_needs_key'));
+    if (A.Usage.overLimit()) throw new Error(t('us_blocked'));
     const Anthropic = await loadSdk().catch(() => { throw new Error(t('c3_err_sdk')); });
     const client = new Anthropic({ apiKey: settings.key, dangerouslyAllowBrowser: true });
     const body = { model: settings.model, max_tokens: 1024,
@@ -446,6 +449,7 @@
     if (settings.model === 'claude-haiku-5-5') body.thinking = { type: 'disabled' };
     try {
       const res = await client.messages.create(body);
+      A.Usage.record('translate', [A.Usage.callFrom(res, body.model)]);
       const text = res.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
       translations().push({ message_id: msg.message_id, language_code: lang, body: text, translated_by: 'AI', translated_at: A.nowIso() });
       return text;
