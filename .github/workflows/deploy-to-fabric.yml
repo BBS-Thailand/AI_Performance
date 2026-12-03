@@ -38,6 +38,10 @@ jobs:
       - name: Install function dependencies
         run: npm ci --prefix rayfin/functions
 
+      # The connector step compiles rayfin/ (tsconfig lists "node" types; schema.ts imports the connector packages).
+      - name: Install type packages for the Rayfin project
+        run: npm install --no-save --no-package-lock --prefix rayfin @types/node@20 @microsoft/rayfin-connectors@2.1.0 @microsoft/rayfin-connector-fabric-semanticmodel@2.1.0
+
       - name: Login with service principal
         run: |
           rayfin login \
