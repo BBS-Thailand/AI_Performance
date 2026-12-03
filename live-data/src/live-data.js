@@ -15,6 +15,7 @@ import { browserSession } from '@microsoft/rayfin-auth';
 import { ensureSignedInWithFabric, initEmbeddedAuth } from '@microsoft/rayfin-auth-provider-fabric';
 import { connectorsService } from '@microsoft/rayfin-connectors';
 import { fabricSemanticModel } from '@microsoft/rayfin-connector-fabric-semanticmodel';
+import { functionsService } from '@microsoft/rayfin-functions';
 import { connectorConfig as smAimsConfig } from '../../rayfin/connectors/sm_aims/schema.ts';
 
 /** Tables read from sm_aims (the gold tables the screens use). Everything else stays simulated. */
@@ -89,6 +90,8 @@ async function createClient() {
         configs: { sm_aims: smAimsConfig },
         runtime: { sm_aims: fabricSemanticModel() },
       }),
+      // App functions (rayfin/functions): token usage and C-01 chat history in the Fabric SQL database.
+      functions: functionsService(),
     },
   });
   const fabricOptions = {
@@ -149,8 +152,24 @@ function fingerprint(rows) {
   return { n, sum: Math.round(sum * 100) / 100 };
 }
 
+/* ------------------------------------------------------------------ app functions */
+/** Exposes the app functions to the plain-script app (window.AimsLive.api) once the user is signed in. */
+function exposeApi(client) {
+  const f = client.functions;
+  window.AimsLive.api = {
+    getUsage: () => f.getUsage.invoke(),
+    recordUsage: (feature, calls) => f.recordUsage.invoke({ feature, calls }),
+    saveChatTurn: (turn) => f.saveChatTurn.invoke({ turn }),
+    listChatThreads: () => f.listChatThreads.invoke(),
+    getChatThread: (threadId) => f.getChatThread.invoke({ threadId }),
+    deleteChatThread: (threadId) => f.deleteChatThread.invoke({ threadId }),
+  };
+  window.dispatchEvent(new Event('aims:api-ready'));
+}
+
 /* ------------------------------------------------------------------ boot */
 async function loadLive(client, startApp) {
+  exposeApi(client);
   show('Loading live data…', 'Reading the financial tables from the sm_aims semantic model.');
   const db = window.MOCK_DB;
   const before = fingerprint(db);

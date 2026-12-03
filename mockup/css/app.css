@@ -87,6 +87,20 @@ main { flex: 1; overflow: auto; padding: 16px 20px 40px; }
 .ac-sugg { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; margin-top: 4px; }
 .ac-sugg .chip { text-align: left; white-space: normal; border-radius: 10px; padding: 3px 10px; }
 .ac-compose { border-top: 1px solid var(--border); padding: 8px 12px 10px; }
+/* Token usage bar (usage.js) and saved-chat history (C-01) */
+.usage-bar { margin: 0 12px 8px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; background: var(--surface); }
+.usage-bar .usage-line { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.usage-bar .usage-track { height: 6px; border-radius: 3px; background: var(--border); margin: 4px 0 3px; overflow: hidden; }
+.usage-bar .usage-fill { height: 100%; background: var(--accent); border-radius: 3px; }
+.usage-bar.warn .usage-fill { background: #eda100; }
+.usage-bar.over .usage-fill { background: var(--bad); }
+.usage-bar.over .usage-line span { color: var(--bad); font-weight: 600; }
+.usage-bar .hint { margin: 0; }
+.ac-head .btn.on { background: #e6eef9; }
+.ac-hist { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.ac-hist li { display: flex; align-items: baseline; gap: 6px; padding: 4px 6px; border-radius: 6px; }
+.ac-hist li.on { background: #e6eef9; }
+.ac-hist .ac-hist-open { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ac-compose .hint { margin: 0 0 6px; }
 
 /* ---------- Generic blocks ---------- */

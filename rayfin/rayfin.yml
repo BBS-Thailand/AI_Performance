@@ -27,7 +27,10 @@ services:
   storage:
     enabled: false
   functions:
-    enabled: false
+    enabled: true
+    buildCommand: npm run build
+    auth:
+      type: application
 connectors:
   - name: sm_aims
     type: fabric-semanticmodel

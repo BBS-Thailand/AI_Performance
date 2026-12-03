@@ -35,6 +35,9 @@ jobs:
       - name: Install Rayfin CLI
         run: npm install -g @microsoft/rayfin-cli
 
+      - name: Install function dependencies
+        run: npm ci --prefix rayfin/functions
+
       - name: Login with service principal
         run: |
           rayfin login \

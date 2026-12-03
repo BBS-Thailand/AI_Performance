@@ -339,7 +339,8 @@
 
   /* =========================================================== conversation */
   // Session-only: turns of { q, ctx, text, steps[], sources[], charts[], buttons[], status, demo, model, unknown[] }.
-  const S0 = () => ({ turns: [], history: [], busy: false, draft: '' });
+  // threadId: the saved chat in the app database (ai_chat_thread) once the first answer is stored; showHistory: history list open.
+  const S0 = () => ({ turns: [], history: [], busy: false, draft: '', threadId: null, showHistory: false });
   // One private conversation per (demo) user: switching the user never shows someone else's chat.
   const convs = {};
   const cur = (uid = A.state.userId) => convs[uid] || (convs[uid] = S0());
@@ -387,6 +388,7 @@
         const stream = client.messages.stream(body);
         stream.on('text', (_d, snap) => { turn.text = snap; update(); });
         msg = await stream.finalMessage();
+        turn.calls.push(A.Usage.callFrom(msg, model)); // every API call is billed, tool rounds included
         jsonRetries = 0;
       } catch (e) {
         if (e && e.status === 401) throw new Error(t('c3_err_key'));
@@ -503,7 +505,104 @@
 
   /* ==================================================================== UI */
   const panel = () => document.getElementById('chatpanel');
-  function newTurn(q) { return { q, ctx: ctxLabel(), text: '', steps: [], sources: [], charts: [], buttons: [], status: 'working', demo: false, model: null, unknown: [] }; }
+  const blankTurn = (q, ctxText) => ({ q, ctx: ctxText, text: '', steps: [], sources: [], charts: [], buttons: [], status: 'working', demo: false, model: null, unknown: [], calls: [] });
+  function newTurn(q) {
+    const c = ctx();
+    return Object.assign(blankTurn(q, ctxLabel()), { ctxData: { screen: c.screen, periodId: c.pid, orgId: c.orgId, lang: A.state.lang } });
+  }
+
+  /* ============================================== saved chats (app database) */
+  const api = () => (window.AimsLive && window.AimsLive.api) || null;
+  const hist = { items: null, loading: false, error: '' };
+  const parse = (s, fallback) => { try { return s ? JSON.parse(s) : fallback; } catch (e) { return fallback; } };
+
+  /** Stores the question, the answer and the usage it caused; the first answer creates the saved chat. */
+  async function saveTurn(conv, turn) {
+    const a = api();
+    if (!a) return;
+    try {
+      const res = await a.saveChatTurn({
+        threadId: conv.threadId || undefined,
+        question: turn.q,
+        answer: turn.text,
+        context: JSON.stringify({ label: turn.ctx, ...turn.ctxData }),
+        sources: JSON.stringify({ sources: turn.sources, charts: turn.charts, buttons: turn.buttons, steps: turn.steps, unknown: turn.unknown }),
+        apiMessages: JSON.stringify(conv.history),
+        model: turn.model || '',
+        calls: turn.calls,
+      });
+      conv.threadId = res.threadId;
+      hist.items = null; // the list changed; reload when it is opened again
+      A.Usage.set(res.usage);
+    } catch (e) {
+      console.warn('Chat not saved:', e);
+      A.toast(t('ac_save_failed', { e: e.message || String(e) }), true);
+      A.Usage.record('ai_chat', turn.calls); // the tokens were still used
+    }
+  }
+
+  /** Rebuilds the on-screen turns and the conversation sent to Claude from a saved chat. */
+  function fromSaved(threadId, msgs) {
+    const conv = S0();
+    conv.threadId = threadId;
+    let pending = null;
+    for (const m of msgs) {
+      if (m.role === 'user') {
+        const c = parse(m.context, {});
+        pending = Object.assign(blankTurn(m.content, c.label || ''), { ctxData: c });
+      } else if (m.role === 'assistant' && pending) {
+        const s = parse(m.sources, {});
+        Object.assign(pending, {
+          text: m.content, status: 'done', model: m.model || null,
+          sources: s.sources || [], charts: s.charts || [], buttons: s.buttons || [], steps: s.steps || [], unknown: s.unknown || [],
+        });
+        conv.turns.push(pending);
+        pending = null;
+        if (m.apiMessages) conv.history = parse(m.apiMessages, conv.history);
+      }
+    }
+    return conv;
+  }
+
+  async function loadHistory() {
+    const a = api();
+    if (!a || hist.loading) return;
+    hist.loading = true; hist.error = '';
+    try { hist.items = await a.listChatThreads(); } catch (e) { hist.error = e.message || String(e); }
+    hist.loading = false;
+    if (cur().showHistory && A.state.chatOpen) render();
+  }
+
+  async function openSaved(threadId) {
+    const a = api();
+    if (!a || cur().busy) return;
+    try {
+      const msgs = await a.getChatThread(threadId);
+      convs[A.state.userId] = fromSaved(threadId, msgs);
+    } catch (e) { A.toast(e.message || String(e), true); return; }
+    render();
+  }
+
+  async function deleteSaved(threadId) {
+    const a = api();
+    if (!a) return;
+    try { await a.deleteChatThread(threadId); } catch (e) { A.toast(e.message || String(e), true); return; }
+    hist.items = (hist.items || []).filter((x) => x.threadId !== threadId);
+    if (cur().threadId === threadId) { const keep = cur(); convs[A.state.userId] = Object.assign(S0(), { showHistory: keep.showHistory }); }
+    render();
+  }
+
+  function historyHtml() {
+    const { esc } = A;
+    if (hist.loading || hist.items === null) return `<p class="muted small">${esc(hist.error ? t('ac_hist_error', { e: hist.error }) : t('ac_hist_loading'))}</p>`;
+    if (!hist.items.length) return `<p class="muted small">${esc(t('ac_hist_empty'))}</p>`;
+    const when = (iso) => new Date(iso).toLocaleString(I18N.locale(), { dateStyle: 'medium', timeStyle: 'short' });
+    return `<ul class="ac-hist">${hist.items.map((x) => `<li class="${x.threadId === cur().threadId ? 'on' : ''}">
+        <button class="linkbtn ac-hist-open" data-ac-hist-open="${esc(x.threadId)}">${esc(x.title || '—')}</button>
+        <span class="hint">${esc(when(x.lastMessageAt))}</span>
+        <button class="linkbtn" data-ac-hist-del="${esc(x.threadId)}" aria-label="${esc(t('ac_hist_delete'))}" title="${esc(t('ac_hist_delete'))}">✕</button>
+      </li>`).join('')}</ul>`;
+  }
 
   function chartHtml(ch) {
     const { Chart } = A;
@@ -550,13 +649,20 @@
     const turns = conv.turns.map(turnHtml).join('');
     const sugg = conv.busy ? '' : `<div class="ac-sugg"><div class="hint">${esc(t('ac_suggest'))}</div>${suggestions().map((s) => `<button class="chip" data-ac-sugg="${s.id}">${esc(s.q)}</button>`).join('')}</div>`;
     const keyNote = C().settings.key ? '' : `<p class="hint">${esc(t('ac_needs_key'))}</p>`;
+    const histBtn = api() ? `<button class="btn small ghost ${conv.showHistory ? 'on' : ''}" data-ac-hist aria-pressed="${conv.showHistory}">${esc(t('ac_hist'))}</button>` : '';
+    if (conv.showHistory && hist.items === null && !hist.loading) loadHistory();
+    const body = conv.showHistory
+      ? `<div class="ac-msgs" id="ac-msgs"><div class="hint">${esc(t('ac_hist_title'))}</div>${historyHtml()}</div>`
+      : `<div class="ac-msgs" id="ac-msgs">${turns || `<p class="muted small">${esc(t('ac_hello'))}</p>`}${sugg}</div>`;
     p.innerHTML = `<div class="ac-wrap">
       <div class="ac-head"><h2>C-01 ${esc(t('ai_chat'))}</h2>
+        ${histBtn}
         <button class="btn small ghost" data-ac-new ${conv.turns.length ? '' : 'disabled'}>${esc(t('ac_new'))}</button>
         <button class="btn small ghost" data-ac-close aria-label="${esc(t('ac_close'))}" title="${esc(t('ac_close'))}">✕</button></div>
       <div class="ac-context"><b>${esc(t('ac_context'))}:</b> ${esc(ctxLabel())}</div>
+      ${A.Usage.barHtml()}
       ${C().aiBarHtml()}
-      <div class="ac-msgs" id="ac-msgs">${turns || `<p class="muted small">${esc(t('ac_hello'))}</p>`}${sugg}</div>
+      ${body}
       <div class="ac-compose">${keyNote}
         <div class="c3-row"><textarea id="ac-text" rows="2" placeholder="${esc(t('ac_ph'))}" ${conv.busy ? 'disabled' : ''}>${esc(conv.draft)}</textarea>
         <button class="btn primary" data-ac-send ${conv.busy ? 'disabled' : ''}>${esc(t('c3_send'))}</button></div></div>
@@ -572,6 +678,7 @@
     conv.turns.push(turn);
     conv.busy = true;
     conv.draft = '';
+    conv.showHistory = false;
     render(); scrollDown();
     const mineShown = () => cur() === conv && A.state.chatOpen;
     const update = () => {
@@ -580,6 +687,7 @@
       if (el) { el.textContent = turn.text; scrollDown(); }
     };
     try {
+      if (C().settings.key && A.Usage.overLimit()) throw new Error(t('us_blocked'));
       if (!C().settings.key) {
         if (!suggestionId) throw new Error(t('ac_needs_key'));
         const text = demoAnswer(suggestionId, turn);
@@ -593,6 +701,10 @@
       turn.status = 'done';
     } catch (e) {
       Object.assign(turn, { status: 'error', error: e.message });
+    }
+    if (!turn.demo) {
+      if (turn.status === 'done') await saveTurn(conv, turn);
+      else A.Usage.record('ai_chat', turn.calls); // a failed turn still used the tokens of the calls that ran
     }
     conv.busy = false;
     if (mineShown()) { render(); scrollDown(); }
@@ -615,6 +727,12 @@
     }));
     const nw = p.querySelector('[data-ac-new]');
     if (nw) nw.addEventListener('click', () => { if (!conv.busy) { convs[A.state.userId] = S0(); render(); } });
+    const hb = p.querySelector('[data-ac-hist]');
+    if (hb) hb.addEventListener('click', () => { conv.showHistory = !conv.showHistory; if (conv.showHistory) hist.items = null; render(); });
+    p.querySelectorAll('[data-ac-hist-open]').forEach((b) => b.addEventListener('click', () => openSaved(b.dataset.acHistOpen)));
+    p.querySelectorAll('[data-ac-hist-del]').forEach((b) => b.addEventListener('click', () => {
+      if (window.confirm(t('ac_hist_confirm'))) deleteSaved(b.dataset.acHistDel);
+    }));
     const cl = p.querySelector('[data-ac-close]');
     if (cl) cl.addEventListener('click', () => { A.state.chatOpen = false; A.render(); });
     C().bindAiBar(p, () => { if (ta) conv.draft = ta.value; });
@@ -626,6 +744,7 @@
   /* ================================================================ strings */
   I18N.add({
     en: {
+      ac_hist: 'History', ac_hist_title: 'Your saved chats (newest first)', ac_hist_loading: 'Loading saved chats…', ac_hist_empty: 'No saved chats yet.', ac_hist_error: 'Could not load saved chats: {e}', ac_hist_delete: 'Delete chat', ac_hist_confirm: 'Delete this chat from your history?', ac_save_failed: 'The chat was not saved: {e}',
       ac_new: 'New chat', ac_close: 'Close', ac_context: 'Context', ac_ph: 'Ask about this screen… (Ctrl+Enter to send)',
       ac_hello: 'Ask about the figures on this screen and the data behind them (accounts, breakdowns, Insights, Actions, Forecast). Answers use the period and organization above; the AI only quotes figures from the app and cannot change data.',
       ac_suggest: 'Suggested questions', ac_needs_key: 'Free-text questions need an API key. Try a suggested question, or set a key above.',
@@ -647,6 +766,7 @@
       ac_d_fcst: 'The operating profit landing is {l} against a budget of {b} ({v}). Without Actions the forecast is {base}; adopted Actions add {act} and Individual Factors {fac}.',
     },
     ja: {
+      ac_hist: '履歴', ac_hist_title: '保存したチャット（新しい順）', ac_hist_loading: '保存したチャットを読み込み中…', ac_hist_empty: '保存したチャットはまだありません。', ac_hist_error: '保存したチャットを読み込めません: {e}', ac_hist_delete: 'チャットを削除', ac_hist_confirm: 'このチャットを履歴から削除しますか？', ac_save_failed: 'チャットを保存できませんでした: {e}',
       ac_new: '新しいチャット', ac_close: '閉じる', ac_context: '文脈', ac_ph: 'この画面について質問…（Ctrl+Enterで送信）',
       ac_hello: 'この画面の数値と、その元になるデータ（科目・内訳・インサイト・施策・着地見込）について質問できます。回答は上の年月度・組織が前提です。AIはアプリの数値だけを引用し、データは変更できません。',
       ac_suggest: '質問の例', ac_needs_key: '自由入力の質問にはAPIキーが必要です。質問の例を試すか、上でキーを設定してください。',
@@ -668,6 +788,7 @@
       ac_d_fcst: '営業利益の着地見込は {l}（予算 {b}、差 {v}）です。施策なしの予測は {base}、採用済み施策が {act}、個別要因が {fac} です。',
     },
     th: {
+      ac_hist: 'ประวัติ', ac_hist_title: 'แชทที่บันทึกไว้ (ล่าสุดก่อน)', ac_hist_loading: 'กำลังโหลดแชทที่บันทึกไว้…', ac_hist_empty: 'ยังไม่มีแชทที่บันทึกไว้', ac_hist_error: 'โหลดแชทที่บันทึกไว้ไม่ได้: {e}', ac_hist_delete: 'ลบแชท', ac_hist_confirm: 'ลบแชทนี้ออกจากประวัติใช่ไหม?', ac_save_failed: 'บันทึกแชทไม่สำเร็จ: {e}',
       ac_new: 'แชทใหม่', ac_close: 'ปิด', ac_context: 'บริบท', ac_ph: 'ถามเกี่ยวกับหน้าจอนี้… (Ctrl+Enter เพื่อส่ง)',
       ac_hello: 'ถามเกี่ยวกับตัวเลขในหน้าจอนี้และข้อมูลเบื้องหลัง (บัญชี การแยกย่อย Insight แอคชัน การคาดการณ์) คำตอบอ้างอิงงวดและองค์กรด้านบน AI อ้างอิงเฉพาะตัวเลขในแอปและแก้ไขข้อมูลไม่ได้',
       ac_suggest: 'ตัวอย่างคำถาม', ac_needs_key: 'คำถามแบบพิมพ์เองต้องใช้ API key ลองใช้ตัวอย่างคำถาม หรือตั้งค่า key ด้านบน',
@@ -689,6 +810,7 @@
       ac_d_fcst: 'คาดการณ์กำไรจากการดำเนินงานอยู่ที่ {l} เทียบงบประมาณ {b} ({v}) หากไม่มีแอคชันจะเป็น {base} แอคชันที่อนุมัติเพิ่ม {act} และปัจจัยเฉพาะ {fac}',
     },
     'zh-Hans': {
+      ac_hist: '历史', ac_hist_title: '已保存的对话（最新在前）', ac_hist_loading: '正在加载已保存的对话…', ac_hist_empty: '还没有已保存的对话。', ac_hist_error: '无法加载已保存的对话: {e}', ac_hist_delete: '删除对话', ac_hist_confirm: '从历史中删除此对话吗？', ac_save_failed: '对话未保存: {e}',
       ac_new: '新对话', ac_close: '关闭', ac_context: '上下文', ac_ph: '询问此画面…（Ctrl+Enter 发送）',
       ac_hello: '可询问此画面上的数值及其背后的数据（科目、细分、洞察、行动、预测）。回答以上方的期间和组织为前提；AI只引用应用中的数值，不能修改数据。',
       ac_suggest: '推荐问题', ac_needs_key: '自由输入的问题需要API密钥。请尝试推荐问题，或在上方设置密钥。',
@@ -710,6 +832,7 @@
       ac_d_fcst: '营业利润年末预测为 {l}，预算 {b}（{v}）。无行动时的预测为 {base}；已采纳行动 {act}，个别因素 {fac}。',
     },
     'zh-Hant': {
+      ac_hist: '歷史', ac_hist_title: '已儲存的對話（最新在前）', ac_hist_loading: '正在載入已儲存的對話…', ac_hist_empty: '還沒有已儲存的對話。', ac_hist_error: '無法載入已儲存的對話: {e}', ac_hist_delete: '刪除對話', ac_hist_confirm: '從歷史中刪除此對話嗎？', ac_save_failed: '對話未儲存: {e}',
       ac_new: '新對話', ac_close: '關閉', ac_context: '情境', ac_ph: '詢問此畫面…（Ctrl+Enter 傳送）',
       ac_hello: '可詢問此畫面上的數值及其背後的資料（科目、細分、洞察、行動、預測）。回答以上方的期間與組織為前提；AI只引用應用程式中的數值，無法修改資料。',
       ac_suggest: '建議問題', ac_needs_key: '自由輸入的問題需要API金鑰。請嘗試建議問題，或在上方設定金鑰。',
@@ -731,6 +854,7 @@
       ac_d_fcst: '營業利益年底預測為 {l}，預算 {b}（{v}）。無行動時的預測為 {base}；已採納行動 {act}，個別因素 {fac}。',
     },
     id: {
+      ac_hist: 'Riwayat', ac_hist_title: 'Obrolan tersimpan (terbaru dulu)', ac_hist_loading: 'Memuat obrolan tersimpan…', ac_hist_empty: 'Belum ada obrolan tersimpan.', ac_hist_error: 'Tidak dapat memuat obrolan tersimpan: {e}', ac_hist_delete: 'Hapus obrolan', ac_hist_confirm: 'Hapus obrolan ini dari riwayat?', ac_save_failed: 'Obrolan tidak tersimpan: {e}',
       ac_new: 'Obrolan baru', ac_close: 'Tutup', ac_context: 'Konteks', ac_ph: 'Tanya tentang layar ini… (Ctrl+Enter untuk mengirim)',
       ac_hello: 'Tanyakan angka di layar ini dan data di baliknya (akun, rincian, Insight, aksi, proyeksi). Jawaban memakai periode dan organisasi di atas; AI hanya mengutip angka dari aplikasi dan tidak dapat mengubah data.',
       ac_suggest: 'Contoh pertanyaan', ac_needs_key: 'Pertanyaan bebas memerlukan kunci API. Coba contoh pertanyaan, atau atur kunci di atas.',
@@ -752,6 +876,7 @@
       ac_d_fcst: 'Proyeksi laba operasi {l} dibanding anggaran {b} ({v}). Tanpa aksi proyeksinya {base}; aksi yang diadopsi menambah {act} dan faktor individual {fac}.',
     },
     vi: {
+      ac_hist: 'Lịch sử', ac_hist_title: 'Cuộc trò chuyện đã lưu (mới nhất trước)', ac_hist_loading: 'Đang tải cuộc trò chuyện đã lưu…', ac_hist_empty: 'Chưa có cuộc trò chuyện nào được lưu.', ac_hist_error: 'Không tải được cuộc trò chuyện đã lưu: {e}', ac_hist_delete: 'Xóa cuộc trò chuyện', ac_hist_confirm: 'Xóa cuộc trò chuyện này khỏi lịch sử?', ac_save_failed: 'Chưa lưu được cuộc trò chuyện: {e}',
       ac_new: 'Trò chuyện mới', ac_close: 'Đóng', ac_context: 'Ngữ cảnh', ac_ph: 'Hỏi về màn hình này… (Ctrl+Enter để gửi)',
       ac_hello: 'Hỏi về số liệu trên màn hình này và dữ liệu phía sau (tài khoản, phân tích chi tiết, Insight, hành động, dự báo). Câu trả lời dựa trên kỳ và tổ chức ở trên; AI chỉ trích dẫn số liệu của ứng dụng và không thể thay đổi dữ liệu.',
       ac_suggest: 'Câu hỏi gợi ý', ac_needs_key: 'Câu hỏi tự do cần khóa API. Hãy thử câu hỏi gợi ý hoặc đặt khóa ở trên.',
