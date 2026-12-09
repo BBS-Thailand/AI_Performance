@@ -415,6 +415,7 @@
     turn.model = model;
     const msgs = [...conv.history, { role: 'user', content: `${contextLine()}\n${turn.q}` }];
     const toolText = [];
+    const said = []; // text written alongside tool calls: the model sometimes puts its answer there and ends with an empty message
     let jsonRetries = 0;
     for (let step = 0; step < MAX_STEPS; step++) {
       const body = { model, max_tokens: 2048, system: systemPrompt(A.state.lang), tools: TOOLS, messages: msgs };
@@ -436,10 +437,12 @@
       if (msg.stop_reason === 'refusal') throw new Error(t('c3_err_refusal'));
       const uses = msg.content.filter((b) => b.type === 'tool_use');
       msgs.push({ role: 'assistant', content: msg.content });
+      const text = msg.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
       if (!uses.length) {
-        turn.text = msg.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
+        turn.text = text || said.join('\n\n') || t('ac_empty');
         break;
       }
+      if (text) said.push(text);
       if (msg.stop_reason === 'max_tokens') throw new Error('The answer was cut off. Please ask a narrower question.');
       const results = uses.map((u) => {
         turn.steps.push(u.name);
@@ -454,7 +457,10 @@
       msgs.push({ role: 'user', content: results });
       if (step === MAX_STEPS - 1) turn.text = turn.text || t('ac_too_many');
     }
-    turn.unknown = C().unknownNumbers(turn.text, toolText.join(' ') + ' ' + contextLine());
+    // Follow-up answers often reuse data fetched in earlier turns, so check against every tool result still in the conversation.
+    const earlier = msgs.filter((m) => m.role === 'user' && Array.isArray(m.content))
+      .flatMap((m) => m.content.filter((b) => b.type === 'tool_result').map((b) => (typeof b.content === 'string' ? b.content : JSON.stringify(b.content))));
+    turn.unknown = C().unknownNumbers(turn.text, [...earlier, ...toolText].join(' ') + ' ' + contextLine());
     // Keep the exchange (with its tool calls) for follow-up questions; drop the oldest turns.
     conv.history = msgs;
     const starts = conv.history.map((m, i) => (m.role === 'user' && typeof m.content === 'string' ? i : -1)).filter((i) => i >= 0);
@@ -814,7 +820,9 @@
     p.querySelectorAll('[data-ac-open]').forEach((b) => b.addEventListener('click', () => {
       const [i, k] = b.dataset.acOpen.split(':').map(Number);
       const btn = conv.turns[i] && conv.turns[i].buttons[k];
-      if (btn) A.go(btn.screen, btn.params);
+      if (!btn) return;
+      if (size.wide) setFull(false); // full screen covers the page, so step back to the side panel to show it
+      A.go(btn.screen, btn.params);
     }));
     p.querySelectorAll('[data-ac-new]').forEach((nw) => nw.addEventListener('click', () => { if (!conv.busy) { convs[A.state.userId] = S0(); render(); } }));
     const hb = p.querySelector('[data-ac-hist]');
@@ -841,7 +849,7 @@
       ac_new: 'New chat', ac_close: 'Close', ac_expand: 'Full screen', ac_restore: 'Exit full screen (Esc)', ac_resize: 'Drag to resize the chat (arrow keys also work)', ac_context: 'Context', ac_ph: 'Ask about this screen… (Ctrl+Enter to send)',
       ac_hello: 'Ask about the figures on this screen and the data behind them (accounts, breakdowns, Insights, Actions, Forecast). Answers use the period and organization above; the AI only quotes figures from the app and cannot change data.',
       ac_suggest: 'Suggested questions', ac_needs_key: 'Free-text questions need an API key. Try a suggested question, or set a key above.',
-      ac_working: 'Looking at the data…', ac_sources: 'Sources:', ac_open: 'Open {s}', ac_demo_tag: 'pre-written demo answer',
+      ac_working: 'Looking at the data…', ac_sources: 'Sources:', ac_open: 'Open {s}', ac_empty: 'The AI returned no text. Please ask again.', ac_demo_tag: 'pre-written demo answer',
       ac_demo_note: '(Pre-written demo answer built from the app\'s data. Set an API key to ask your own questions.)',
       ac_unverified: 'Check: {n} does not appear in the data the AI looked at.', ac_too_many: 'The question needed too many steps. Please ask a narrower question.',
       ac_ytd: 'YTD', ac_def: 'definition', ac_chart_var: '{m}: actual − budget', ac_sc_ACT: 'Actual', ac_sc_BUD: 'Budget', ac_sc_PY: 'Prior year', ac_sc_FCST: 'Forecast',
@@ -863,7 +871,7 @@
       ac_new: '新しいチャット', ac_close: '閉じる', ac_expand: '全画面', ac_restore: '全画面を終了 (Esc)', ac_resize: 'ドラッグして幅を変更（矢印キーも可）', ac_context: '文脈', ac_ph: 'この画面について質問…（Ctrl+Enterで送信）',
       ac_hello: 'この画面の数値と、その元になるデータ（科目・内訳・インサイト・施策・着地見込）について質問できます。回答は上の年月度・組織が前提です。AIはアプリの数値だけを引用し、データは変更できません。',
       ac_suggest: '質問の例', ac_needs_key: '自由入力の質問にはAPIキーが必要です。質問の例を試すか、上でキーを設定してください。',
-      ac_working: 'データを確認中…', ac_sources: '出典：', ac_open: '{s} を開く', ac_demo_tag: 'デモ用の定型回答',
+      ac_working: 'データを確認中…', ac_sources: '出典：', ac_open: '{s} を開く', ac_empty: 'AIから回答がありませんでした。もう一度質問してください。', ac_demo_tag: 'デモ用の定型回答',
       ac_demo_note: '（アプリのデータから作成したデモ用の定型回答です。自由な質問にはAPIキーを設定してください。）',
       ac_unverified: '確認：{n} はAIが参照したデータにありません。', ac_too_many: '手順が多すぎました。質問を絞ってください。',
       ac_ytd: '累計', ac_def: '定義', ac_chart_var: '{m}：実績－予算', ac_sc_ACT: '実績', ac_sc_BUD: '予算', ac_sc_PY: '前年', ac_sc_FCST: '着地見込',
@@ -885,7 +893,7 @@
       ac_new: 'แชทใหม่', ac_close: 'ปิด', ac_expand: 'เต็มจอ', ac_restore: 'ออกจากเต็มจอ (Esc)', ac_resize: 'ลากเพื่อปรับความกว้าง (ใช้ปุ่มลูกศรได้)', ac_context: 'บริบท', ac_ph: 'ถามเกี่ยวกับหน้าจอนี้… (Ctrl+Enter เพื่อส่ง)',
       ac_hello: 'ถามเกี่ยวกับตัวเลขในหน้าจอนี้และข้อมูลเบื้องหลัง (บัญชี การแยกย่อย Insight แอคชัน การคาดการณ์) คำตอบอ้างอิงงวดและองค์กรด้านบน AI อ้างอิงเฉพาะตัวเลขในแอปและแก้ไขข้อมูลไม่ได้',
       ac_suggest: 'ตัวอย่างคำถาม', ac_needs_key: 'คำถามแบบพิมพ์เองต้องใช้ API key ลองใช้ตัวอย่างคำถาม หรือตั้งค่า key ด้านบน',
-      ac_working: 'กำลังดูข้อมูล…', ac_sources: 'แหล่งที่มา:', ac_open: 'เปิด {s}', ac_demo_tag: 'คำตอบตัวอย่างสำหรับเดโม',
+      ac_working: 'กำลังดูข้อมูล…', ac_sources: 'แหล่งที่มา:', ac_open: 'เปิด {s}', ac_empty: 'AI ไม่ได้ส่งคำตอบกลับมา โปรดถามอีกครั้ง', ac_demo_tag: 'คำตอบตัวอย่างสำหรับเดโม',
       ac_demo_note: '(คำตอบตัวอย่างที่สร้างจากข้อมูลในแอป ตั้งค่า API key เพื่อถามคำถามของคุณเอง)',
       ac_unverified: 'ตรวจสอบ: {n} ไม่มีอยู่ในข้อมูลที่ AI ใช้', ac_too_many: 'คำถามนี้ใช้หลายขั้นตอนเกินไป โปรดถามให้แคบลง',
       ac_ytd: 'สะสม', ac_def: 'นิยาม', ac_chart_var: '{m}: ผลจริง − งบประมาณ', ac_sc_ACT: 'ผลจริง', ac_sc_BUD: 'งบประมาณ', ac_sc_PY: 'ปีก่อน', ac_sc_FCST: 'คาดการณ์',
@@ -907,7 +915,7 @@
       ac_new: '新对话', ac_close: '关闭', ac_expand: '全屏', ac_restore: '退出全屏 (Esc)', ac_resize: '拖动以调整宽度（也可用方向键）', ac_context: '上下文', ac_ph: '询问此画面…（Ctrl+Enter 发送）',
       ac_hello: '可询问此画面上的数值及其背后的数据（科目、细分、洞察、行动、预测）。回答以上方的期间和组织为前提；AI只引用应用中的数值，不能修改数据。',
       ac_suggest: '推荐问题', ac_needs_key: '自由输入的问题需要API密钥。请尝试推荐问题，或在上方设置密钥。',
-      ac_working: '正在查看数据…', ac_sources: '来源：', ac_open: '打开 {s}', ac_demo_tag: '演示用预设回答',
+      ac_working: '正在查看数据…', ac_sources: '来源：', ac_open: '打开 {s}', ac_empty: 'AI 未返回回答，请重新提问。', ac_demo_tag: '演示用预设回答',
       ac_demo_note: '（根据应用数据生成的演示用预设回答。设置API密钥后可自由提问。）',
       ac_unverified: '请确认：{n} 不在AI查看的数据中。', ac_too_many: '此问题需要的步骤过多，请缩小问题范围。',
       ac_ytd: '累计', ac_def: '定义', ac_chart_var: '{m}：实际－预算', ac_sc_ACT: '实际', ac_sc_BUD: '预算', ac_sc_PY: '上年', ac_sc_FCST: '预测',
@@ -929,7 +937,7 @@
       ac_new: '新對話', ac_close: '關閉', ac_expand: '全螢幕', ac_restore: '結束全螢幕 (Esc)', ac_resize: '拖曳以調整寬度（也可用方向鍵）', ac_context: '情境', ac_ph: '詢問此畫面…（Ctrl+Enter 傳送）',
       ac_hello: '可詢問此畫面上的數值及其背後的資料（科目、細分、洞察、行動、預測）。回答以上方的期間與組織為前提；AI只引用應用程式中的數值，無法修改資料。',
       ac_suggest: '建議問題', ac_needs_key: '自由輸入的問題需要API金鑰。請嘗試建議問題，或在上方設定金鑰。',
-      ac_working: '正在查看資料…', ac_sources: '來源：', ac_open: '開啟 {s}', ac_demo_tag: '示範用預設回答',
+      ac_working: '正在查看資料…', ac_sources: '來源：', ac_open: '開啟 {s}', ac_empty: 'AI 未傳回回答，請重新提問。', ac_demo_tag: '示範用預設回答',
       ac_demo_note: '（根據應用程式資料產生的示範用預設回答。設定API金鑰後即可自由提問。）',
       ac_unverified: '請確認：{n} 不在AI查看的資料中。', ac_too_many: '此問題需要的步驟過多，請縮小問題範圍。',
       ac_ytd: '累計', ac_def: '定義', ac_chart_var: '{m}：實際－預算', ac_sc_ACT: '實際', ac_sc_BUD: '預算', ac_sc_PY: '前一年', ac_sc_FCST: '預測',
@@ -951,7 +959,7 @@
       ac_new: 'Obrolan baru', ac_close: 'Tutup', ac_expand: 'Layar penuh', ac_restore: 'Keluar layar penuh (Esc)', ac_resize: 'Seret untuk mengubah lebar (tombol panah juga bisa)', ac_context: 'Konteks', ac_ph: 'Tanya tentang layar ini… (Ctrl+Enter untuk mengirim)',
       ac_hello: 'Tanyakan angka di layar ini dan data di baliknya (akun, rincian, Insight, aksi, proyeksi). Jawaban memakai periode dan organisasi di atas; AI hanya mengutip angka dari aplikasi dan tidak dapat mengubah data.',
       ac_suggest: 'Contoh pertanyaan', ac_needs_key: 'Pertanyaan bebas memerlukan kunci API. Coba contoh pertanyaan, atau atur kunci di atas.',
-      ac_working: 'Memeriksa data…', ac_sources: 'Sumber:', ac_open: 'Buka {s}', ac_demo_tag: 'jawaban demo yang sudah disiapkan',
+      ac_working: 'Memeriksa data…', ac_sources: 'Sumber:', ac_open: 'Buka {s}', ac_empty: 'AI tidak mengembalikan jawaban. Silakan tanyakan lagi.', ac_demo_tag: 'jawaban demo yang sudah disiapkan',
       ac_demo_note: '(Jawaban demo yang disusun dari data aplikasi. Atur kunci API untuk mengajukan pertanyaan sendiri.)',
       ac_unverified: 'Periksa: {n} tidak ada di data yang dilihat AI.', ac_too_many: 'Pertanyaan ini memerlukan terlalu banyak langkah. Persempit pertanyaannya.',
       ac_ytd: 'YTD', ac_def: 'definisi', ac_chart_var: '{m}: aktual − anggaran', ac_sc_ACT: 'Aktual', ac_sc_BUD: 'Anggaran', ac_sc_PY: 'Tahun lalu', ac_sc_FCST: 'Proyeksi',
@@ -973,7 +981,7 @@
       ac_new: 'Trò chuyện mới', ac_close: 'Đóng', ac_expand: 'Toàn màn hình', ac_restore: 'Thoát toàn màn hình (Esc)', ac_resize: 'Kéo để đổi độ rộng (có thể dùng phím mũi tên)', ac_context: 'Ngữ cảnh', ac_ph: 'Hỏi về màn hình này… (Ctrl+Enter để gửi)',
       ac_hello: 'Hỏi về số liệu trên màn hình này và dữ liệu phía sau (tài khoản, phân tích chi tiết, Insight, hành động, dự báo). Câu trả lời dựa trên kỳ và tổ chức ở trên; AI chỉ trích dẫn số liệu của ứng dụng và không thể thay đổi dữ liệu.',
       ac_suggest: 'Câu hỏi gợi ý', ac_needs_key: 'Câu hỏi tự do cần khóa API. Hãy thử câu hỏi gợi ý hoặc đặt khóa ở trên.',
-      ac_working: 'Đang xem dữ liệu…', ac_sources: 'Nguồn:', ac_open: 'Mở {s}', ac_demo_tag: 'câu trả lời demo soạn sẵn',
+      ac_working: 'Đang xem dữ liệu…', ac_sources: 'Nguồn:', ac_open: 'Mở {s}', ac_empty: 'AI không trả về câu trả lời. Vui lòng hỏi lại.', ac_demo_tag: 'câu trả lời demo soạn sẵn',
       ac_demo_note: '(Câu trả lời demo soạn sẵn từ dữ liệu của ứng dụng. Đặt khóa API để tự đặt câu hỏi.)',
       ac_unverified: 'Kiểm tra: {n} không có trong dữ liệu AI đã xem.', ac_too_many: 'Câu hỏi cần quá nhiều bước. Hãy hỏi hẹp hơn.',
       ac_ytd: 'Lũy kế', ac_def: 'định nghĩa', ac_chart_var: '{m}: thực tế − ngân sách', ac_sc_ACT: 'Thực tế', ac_sc_BUD: 'Ngân sách', ac_sc_PY: 'Năm trước', ac_sc_FCST: 'Dự báo',

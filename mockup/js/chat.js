@@ -367,7 +367,7 @@
 
   /** Numbers in an AI answer that are not in the Action data (rule 2 check, flagged on the posted answer for everyone). */
   function unknownNumbers(answer, context) {
-    const strip = (s) => String(s).replace(/\b(?:ACT|IS|FV|FC|EV|MS|TH)-[\w-]+/g, ' ').replace(/\b\d{4}-\d{2}-\d{2}\b/g, ' ').replace(/\b\d{1,2}[/:]\d{1,2}\b/g, ' ').replace(/\b20\d{2}\b/g, ' ');
+    const strip = (s) => String(s).replace(/\b(?:ACT|IS|FV|FC|EV|MS|TH)-[\w-]+/g, ' ').replace(/\b\d{4}-\d{2}-\d{2}\b/g, ' ').replace(/\b\d{1,2}[/:]\d{1,2}\b/g, ' ').replace(/\b(?:FY)?20\d{2}\b/g, ' ');
     const nums = (s) => [...strip(s).matchAll(/[-−]?\d+(?:[.,]\d+)?/g)].map((m) => Number(m[0].replace('−', '-').replace(',', '.'))).filter((n) => !Number.isNaN(n));
     const known = nums(context);
     const ok = (n) => Math.abs(n) <= 12 && Number.isInteger(n) || known.some((k) => Math.abs(Math.abs(k) - Math.abs(n)) < 0.051);
