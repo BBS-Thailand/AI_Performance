@@ -65,6 +65,8 @@
       input_schema: { type: 'object', properties: { metric: S('string', { enum: METRICS, description: 'Default OP' }) }, required: [] } },
     { name: 'what_if_stop_action', description: 'Recalculates the year-end landing if an adopted Action stopped now (same rule as F-01: a stopped Action keeps the effect already realized and loses its open-month outlook). The app calculates; quote the result.',
       input_schema: { type: 'object', properties: { action_id: S('string'), metric: S('string', { enum: METRICS, description: 'Default OP' }) }, required: ['action_id'] } },
+    { name: 'get_company_documents', description: 'Company documents the user\'s organization keeps in SharePoint (for example the Company Mission: mission, vision, full-year targets, strategic priorities, KPI targets, risks, roadmap). Returns the list of documents with their slides or pages, and the excerpts that best match the query (title, text, speaker notes). Use for questions about company goals, strategy, plans, policies or targets that are not in the financial data, and to compare actual results with a document\'s targets.',
+      input_schema: { type: 'object', properties: { query: S('string', { description: 'Key words to look for, in the language of the documents (mostly English), e.g. "operating profit target FY2027" or "Southeast Asia priority"' }), file_name: S('string', { description: 'Optional: only this document (part of the file name is enough)' }) }, required: [] } },
     { name: 'open_screen', description: 'Add a button under your answer that opens a screen: A02 needs a point_id, A05 / C03 an action_id. Use when the user should look at or act on something (the chat itself cannot change data).',
       input_schema: { type: 'object', properties: { screen: S('string', { enum: OPENABLE }), id: S('string', { description: 'point_id for A02, action_id for A05 / C03' }) }, required: ['screen'] } },
   ].map((x) => ({ ...x, eager_input_streaming: true }));
@@ -309,6 +311,40 @@
         note: a.execution_state === 'STOPPED' ? 'The Action is already stopped.' : null, unit: 'JPY million' }, source: src('F01', 'WHATIF', action_id) };
     },
 
+    get_company_documents({ query, file_name } = {}) {
+      const D = window.AIMS_DOCS || { rows: [] };
+      if (D.loading) return { error: 'The company documents are still loading. Try again in a moment.' };
+      if (D.error) return { error: `The company documents are not available: ${D.error}` };
+      const fileQ = String(file_name || '').toLowerCase();
+      const rows = (D.rows || []).filter((r) => !fileQ || String(r.file_name).toLowerCase().includes(fileQ));
+      if (!rows.length) return { data: { documents: [], excerpts: [], note: fileQ ? `No document matches "${file_name}".` : 'No company documents have been loaded.' } };
+      const files = [...new Set(rows.map((r) => r.file_name))];
+      const documents = files.map((f) => ({ file_name: f, contents: rows.filter((r) => r.file_name === f).map((r) => `${r.unit_type} ${r.unit_no}: ${r.title}`) }));
+      const words = String(query || '').toLowerCase().split(/[^\p{L}\p{N}.%]+/u).filter((w) => w.length >= 2);
+      const score = (r) => {
+        const title = String(r.title || '').toLowerCase(), hay = `${title} ${r.text || ''} ${r.notes || ''}`.toLowerCase();
+        return words.reduce((n, w) => n + (title.includes(w) ? 3 : hay.includes(w) ? 1 : 0), 0);
+      };
+      const ranked = words.length ? rows.map((r) => ({ r, n: score(r) })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n).map((x) => x.r) : [];
+      const matched = ranked.length > 0;
+      const excerpts = [];
+      let budget = 12000; // characters of document text per call
+      for (const r of matched ? ranked : rows) {
+        const len = String(r.text || '').length + String(r.notes || '').length;
+        if (excerpts.length && (len > budget || excerpts.length >= (matched ? 5 : 8))) break;
+        budget -= len;
+        excerpts.push({ file_name: r.file_name, unit: `${r.unit_type} ${r.unit_no}`, title: r.title, text: r.text, ...(r.notes ? { speaker_notes: r.notes } : {}) });
+      }
+      const cited = files.map((f) => {
+        const units = excerpts.filter((x) => x.file_name === f).map((x) => x.unit.replace(/^\w+ /, ''));
+        return units.length ? `${f} (${excerpts.find((x) => x.file_name === f).unit.split(' ')[0]} ${units.join(', ')})` : null;
+      }).filter(Boolean).join('; ');
+      return { data: { data_source: D.source === 'live' ? 'SharePoint documents loaded into Fabric (doc_content)' : 'simulated copy of the company documents',
+        documents, query: query || null, matched_query: matched,
+        note: matched ? null : (words.length ? 'No excerpt matched the key words; the documents are returned from the start.' : null), excerpts },
+        source: { screen: 'DOC', range: 'DOC', org: A.state.orgId, extra: cited } };
+    },
+
     open_screen({ screen, id }, turn) {
       const { M } = A;
       let params = {};
@@ -350,13 +386,14 @@
       'You are the AI assistant (C-01) of an AI performance management app. It is a mockup: all data is simulated. The user asks about the screen they are looking at.',
       C().langRule(lang),
       'Rules:',
-      '1. Scope: answer about the period and organization in the context line, the data on the current screen, and data related to it: what the figures are made of or calculated from (accounts, formulas), breakdowns (department, customer, product, region, account, month), budget and prior-year comparisons, and the Insights, Actions, Individual Factors and Forecast that affect them. Do not answer about other fiscal years or organizations outside the selected one: say it is outside the current context and suggest switching the period or organization in the header. Decline unrelated topics in one sentence.',
+      '1. Scope: answer about the period and organization in the context line, the data on the current screen, and data related to it: what the figures are made of or calculated from (accounts, formulas), breakdowns (department, customer, product, region, account, month), budget and prior-year comparisons, and the Insights, Actions, Individual Factors and Forecast that affect them. Company documents (get_company_documents: mission, targets, strategy, risks, roadmap) are also in scope. Do not answer about other fiscal years or organizations outside the selected one: say it is outside the current context and suggest switching the period or organization in the header. Decline unrelated topics in one sentence.',
       '2. Numbers: get every figure from the tools and quote it as returned (JPY million unless stated). Never estimate, forecast or invent a number and do not do arithmetic yourself: the tools return variances, shares and what-if results. If no tool gives the figure, say so.',
       '3. What-if: only what_if_stop_action exists. For other scenarios explain that options are changed in F-01 (Forecast).',
       '4. Read-only: you cannot change data. If asked to add, adopt or update something, name the screen that does it and add an open_screen button.',
       '5. Charts: for a breakdown or a monthly trend call query_financials with chart=true; the app draws it under your answer. Call open_screen when the user should look at a screen.',
       '6. Mention where figures come from briefly when it helps, e.g. "(A-01, YTD Jun 2027)"; the app also lists the tool sources under your answer.',
-      `7. Write in ${C().langLabel(lang)}. Plain text: short paragraphs or lines starting with "- "; no markdown headings, tables or bold. Keep it under about 150 words unless asked for a report comment. Do not narrate your tool calls.`,
+      '7. Company documents: for goals, targets, priorities, plans or policies call get_company_documents. Quote document figures as the document states them and name the document and slide, e.g. "(Company_Mission_2027.pptx, slide 4)". Keep document targets and financial actuals apart: get actuals and budget from the financial tools, and do not compute gaps between them yourself unless a tool returns the figure.',
+      `8. Write in ${C().langLabel(lang)}. Plain text: short paragraphs or lines starting with "- "; no markdown headings, tables or bold. Keep it under about 150 words unless asked for a report comment. Do not narrate your tool calls.`,
     ].join('\n');
   }
 
@@ -622,6 +659,7 @@
     return `<div class="hint">${A.esc(ch.hasVar ? t('ac_chart_var', { m: ch.measure === 'COGS' ? 'COGS' : A.metricName(ch.measure) }) : (ch.measure === 'COGS' ? 'COGS' : A.metricName(ch.measure)))}</div>${Chart.hbar(items, { width: 360, rowH: 20, labelW: 130 })}`;
   }
   function sourceLabel(s) {
+    if (s.screen === 'DOC') return `${t('ac_doc')}: ${s.extra}`;
     const scr = { A01: 'A01', A02: 'A02', A03: 'A03', A05: 'A05', B01: 'B01', F01: 'F01' }[s.screen] || s.screen;
     const range = s.range === 'YTD' ? `${t('ac_ytd')} ${A.periodLabel(A.state.periodId)}` : s.range === 'MONTH' ? A.periodLabel(A.state.periodId)
       : s.range === 'FY' || s.range === 'WHATIF' ? `FY${A.M.period(A.state.periodId).fiscal_year}` : s.range === 'DEF' ? t('ac_def') : A.periodLabel(A.state.periodId);
@@ -753,7 +791,7 @@
       ac_unverified: 'Check: {n} does not appear in the data the AI looked at.', ac_too_many: 'The question needed too many steps. Please ask a narrower question.',
       ac_ytd: 'YTD', ac_def: 'definition', ac_chart_var: '{m}: actual − budget', ac_sc_ACT: 'Actual', ac_sc_BUD: 'Budget', ac_sc_PY: 'Prior year', ac_sc_FCST: 'Forecast',
       ac_tool_get_screen_context: 'screen', ac_tool_get_kpis: 'KPIs', ac_tool_get_metric_definition: 'Metric definition', ac_tool_query_financials: 'BI query',
-      ac_tool_get_points: 'Insights', ac_tool_get_actions: 'Actions', ac_tool_get_forecast: 'Forecast', ac_tool_what_if_stop_action: 'what-if', ac_tool_open_screen: 'link',
+      ac_tool_get_points: 'Insights', ac_tool_get_actions: 'Actions', ac_tool_get_forecast: 'Forecast', ac_tool_what_if_stop_action: 'what-if', ac_tool_open_screen: 'link', ac_tool_get_company_documents: 'company documents', ac_doc: 'Document',
       ac_dim_org: 'department', ac_dim_customer: 'customer', ac_above: 'above', ac_below: 'below', ac_progress: 'progress', ac_outlook_vs_plan: 'outlook vs plan',
       ac_s_op: 'Why is operating profit different from budget?', ac_s_break: 'Break down the operating profit gap by {dim}', ac_s_sga: 'How is SG&A calculated?',
       ac_s_point: 'Summarize Insight {id}', ac_s_whatif: 'What if {id} is stopped?', ac_s_behind: 'Which Actions are behind plan?', ac_s_fcst: 'What drives the landing versus budget?',
@@ -775,7 +813,7 @@
       ac_unverified: '確認：{n} はAIが参照したデータにありません。', ac_too_many: '手順が多すぎました。質問を絞ってください。',
       ac_ytd: '累計', ac_def: '定義', ac_chart_var: '{m}：実績－予算', ac_sc_ACT: '実績', ac_sc_BUD: '予算', ac_sc_PY: '前年', ac_sc_FCST: '着地見込',
       ac_tool_get_screen_context: '画面', ac_tool_get_kpis: 'KPI', ac_tool_get_metric_definition: 'Metricsの定義', ac_tool_query_financials: 'BI照会',
-      ac_tool_get_points: 'インサイト', ac_tool_get_actions: '施策', ac_tool_get_forecast: '着地見込', ac_tool_what_if_stop_action: '試算', ac_tool_open_screen: 'リンク',
+      ac_tool_get_points: 'インサイト', ac_tool_get_actions: '施策', ac_tool_get_forecast: '着地見込', ac_tool_what_if_stop_action: '試算', ac_tool_open_screen: 'リンク', ac_tool_get_company_documents: '社内資料', ac_doc: '資料',
       ac_dim_org: '部門', ac_dim_customer: '顧客', ac_above: '上回る', ac_below: '下回る', ac_progress: '進捗', ac_outlook_vs_plan: '見込－計画',
       ac_s_op: '営業利益が予算と違うのはなぜ？', ac_s_break: '営業利益の差を{dim}別に分解して', ac_s_sga: '販管費はどう計算されている？',
       ac_s_point: 'インサイト {id} を要約して', ac_s_whatif: '{id} を中止したら？', ac_s_behind: '計画より遅れている施策は？', ac_s_fcst: '着地見込と予算の差の要因は？',
@@ -797,7 +835,7 @@
       ac_unverified: 'ตรวจสอบ: {n} ไม่มีอยู่ในข้อมูลที่ AI ใช้', ac_too_many: 'คำถามนี้ใช้หลายขั้นตอนเกินไป โปรดถามให้แคบลง',
       ac_ytd: 'สะสม', ac_def: 'นิยาม', ac_chart_var: '{m}: ผลจริง − งบประมาณ', ac_sc_ACT: 'ผลจริง', ac_sc_BUD: 'งบประมาณ', ac_sc_PY: 'ปีก่อน', ac_sc_FCST: 'คาดการณ์',
       ac_tool_get_screen_context: 'หน้าจอ', ac_tool_get_kpis: 'KPI', ac_tool_get_metric_definition: 'นิยาม Metric', ac_tool_query_financials: 'คิวรี BI',
-      ac_tool_get_points: 'Insight', ac_tool_get_actions: 'แอคชัน', ac_tool_get_forecast: 'คาดการณ์', ac_tool_what_if_stop_action: 'จำลอง', ac_tool_open_screen: 'ลิงก์',
+      ac_tool_get_points: 'Insight', ac_tool_get_actions: 'แอคชัน', ac_tool_get_forecast: 'คาดการณ์', ac_tool_what_if_stop_action: 'จำลอง', ac_tool_open_screen: 'ลิงก์', ac_tool_get_company_documents: 'เอกสารบริษัท', ac_doc: 'เอกสาร',
       ac_dim_org: 'แผนก', ac_dim_customer: 'ลูกค้า', ac_above: 'สูงกว่า', ac_below: 'ต่ำกว่า', ac_progress: 'ความคืบหน้า', ac_outlook_vs_plan: 'คาดการณ์เทียบแผน',
       ac_s_op: 'ทำไมกำไรจากการดำเนินงานต่างจากงบประมาณ?', ac_s_break: 'แยกส่วนต่างกำไรจากการดำเนินงานตาม{dim}', ac_s_sga: 'ค่าใช้จ่ายขายและบริหารคำนวณอย่างไร?',
       ac_s_point: 'สรุป Insight {id}', ac_s_whatif: 'ถ้าหยุด {id} จะเป็นอย่างไร?', ac_s_behind: 'แอคชันใดล่าช้ากว่าแผน?', ac_s_fcst: 'อะไรทำให้คาดการณ์ต่างจากงบประมาณ?',
@@ -819,7 +857,7 @@
       ac_unverified: '请确认：{n} 不在AI查看的数据中。', ac_too_many: '此问题需要的步骤过多，请缩小问题范围。',
       ac_ytd: '累计', ac_def: '定义', ac_chart_var: '{m}：实际－预算', ac_sc_ACT: '实际', ac_sc_BUD: '预算', ac_sc_PY: '上年', ac_sc_FCST: '预测',
       ac_tool_get_screen_context: '画面', ac_tool_get_kpis: 'KPI', ac_tool_get_metric_definition: '指标定义', ac_tool_query_financials: 'BI查询',
-      ac_tool_get_points: '洞察', ac_tool_get_actions: '行动', ac_tool_get_forecast: '预测', ac_tool_what_if_stop_action: '模拟', ac_tool_open_screen: '链接',
+      ac_tool_get_points: '洞察', ac_tool_get_actions: '行动', ac_tool_get_forecast: '预测', ac_tool_what_if_stop_action: '模拟', ac_tool_open_screen: '链接', ac_tool_get_company_documents: '公司文件', ac_doc: '文件',
       ac_dim_org: '部门', ac_dim_customer: '客户', ac_above: '高于', ac_below: '低于', ac_progress: '进度', ac_outlook_vs_plan: '预测－计划',
       ac_s_op: '营业利润为什么与预算不同？', ac_s_break: '按{dim}分解营业利润差异', ac_s_sga: '销售及管理费用如何计算？',
       ac_s_point: '总结洞察 {id}', ac_s_whatif: '如果停止 {id} 会怎样？', ac_s_behind: '哪些行动落后于计划？', ac_s_fcst: '年末预测与预算差异的原因是什么？',
@@ -841,7 +879,7 @@
       ac_unverified: '請確認：{n} 不在AI查看的資料中。', ac_too_many: '此問題需要的步驟過多，請縮小問題範圍。',
       ac_ytd: '累計', ac_def: '定義', ac_chart_var: '{m}：實際－預算', ac_sc_ACT: '實際', ac_sc_BUD: '預算', ac_sc_PY: '前一年', ac_sc_FCST: '預測',
       ac_tool_get_screen_context: '畫面', ac_tool_get_kpis: 'KPI', ac_tool_get_metric_definition: '指標定義', ac_tool_query_financials: 'BI查詢',
-      ac_tool_get_points: '洞察', ac_tool_get_actions: '行動', ac_tool_get_forecast: '預測', ac_tool_what_if_stop_action: '模擬', ac_tool_open_screen: '連結',
+      ac_tool_get_points: '洞察', ac_tool_get_actions: '行動', ac_tool_get_forecast: '預測', ac_tool_what_if_stop_action: '模擬', ac_tool_open_screen: '連結', ac_tool_get_company_documents: '公司文件', ac_doc: '文件',
       ac_dim_org: '部門', ac_dim_customer: '客戶', ac_above: '高於', ac_below: '低於', ac_progress: '進度', ac_outlook_vs_plan: '預測－計畫',
       ac_s_op: '營業利益為什麼與預算不同？', ac_s_break: '按{dim}分解營業利益差異', ac_s_sga: '銷售及管理費用如何計算？',
       ac_s_point: '摘要洞察 {id}', ac_s_whatif: '如果停止 {id} 會怎樣？', ac_s_behind: '哪些行動落後於計畫？', ac_s_fcst: '年底預測與預算差異的原因是什麼？',
@@ -863,7 +901,7 @@
       ac_unverified: 'Periksa: {n} tidak ada di data yang dilihat AI.', ac_too_many: 'Pertanyaan ini memerlukan terlalu banyak langkah. Persempit pertanyaannya.',
       ac_ytd: 'YTD', ac_def: 'definisi', ac_chart_var: '{m}: aktual − anggaran', ac_sc_ACT: 'Aktual', ac_sc_BUD: 'Anggaran', ac_sc_PY: 'Tahun lalu', ac_sc_FCST: 'Proyeksi',
       ac_tool_get_screen_context: 'layar', ac_tool_get_kpis: 'KPI', ac_tool_get_metric_definition: 'definisi metrik', ac_tool_query_financials: 'kueri BI',
-      ac_tool_get_points: 'Insight', ac_tool_get_actions: 'aksi', ac_tool_get_forecast: 'proyeksi', ac_tool_what_if_stop_action: 'simulasi', ac_tool_open_screen: 'tautan',
+      ac_tool_get_points: 'Insight', ac_tool_get_actions: 'aksi', ac_tool_get_forecast: 'proyeksi', ac_tool_what_if_stop_action: 'simulasi', ac_tool_open_screen: 'tautan', ac_tool_get_company_documents: 'dokumen perusahaan', ac_doc: 'Dokumen',
       ac_dim_org: 'departemen', ac_dim_customer: 'pelanggan', ac_above: 'di atas', ac_below: 'di bawah', ac_progress: 'progres', ac_outlook_vs_plan: 'proyeksi vs rencana',
       ac_s_op: 'Mengapa laba operasi berbeda dari anggaran?', ac_s_break: 'Rinci selisih laba operasi per {dim}', ac_s_sga: 'Bagaimana SG&A dihitung?',
       ac_s_point: 'Ringkas Insight {id}', ac_s_whatif: 'Bagaimana jika {id} dihentikan?', ac_s_behind: 'Aksi mana yang tertinggal dari rencana?', ac_s_fcst: 'Apa penyebab selisih proyeksi dengan anggaran?',
@@ -885,7 +923,7 @@
       ac_unverified: 'Kiểm tra: {n} không có trong dữ liệu AI đã xem.', ac_too_many: 'Câu hỏi cần quá nhiều bước. Hãy hỏi hẹp hơn.',
       ac_ytd: 'Lũy kế', ac_def: 'định nghĩa', ac_chart_var: '{m}: thực tế − ngân sách', ac_sc_ACT: 'Thực tế', ac_sc_BUD: 'Ngân sách', ac_sc_PY: 'Năm trước', ac_sc_FCST: 'Dự báo',
       ac_tool_get_screen_context: 'màn hình', ac_tool_get_kpis: 'KPI', ac_tool_get_metric_definition: 'định nghĩa chỉ số', ac_tool_query_financials: 'truy vấn BI',
-      ac_tool_get_points: 'Insight', ac_tool_get_actions: 'hành động', ac_tool_get_forecast: 'dự báo', ac_tool_what_if_stop_action: 'mô phỏng', ac_tool_open_screen: 'liên kết',
+      ac_tool_get_points: 'Insight', ac_tool_get_actions: 'hành động', ac_tool_get_forecast: 'dự báo', ac_tool_what_if_stop_action: 'mô phỏng', ac_tool_open_screen: 'liên kết', ac_tool_get_company_documents: 'tài liệu công ty', ac_doc: 'Tài liệu',
       ac_dim_org: 'phòng ban', ac_dim_customer: 'khách hàng', ac_above: 'cao hơn', ac_below: 'thấp hơn', ac_progress: 'tiến độ', ac_outlook_vs_plan: 'dự báo so với kế hoạch',
       ac_s_op: 'Vì sao lợi nhuận hoạt động khác ngân sách?', ac_s_break: 'Phân tích chênh lệch lợi nhuận hoạt động theo {dim}', ac_s_sga: 'Chi phí bán hàng và quản lý được tính thế nào?',
       ac_s_point: 'Tóm tắt Insight {id}', ac_s_whatif: 'Nếu dừng {id} thì sao?', ac_s_behind: 'Hành động nào chậm so với kế hoạch?', ac_s_fcst: 'Điều gì tạo ra chênh lệch giữa dự báo và ngân sách?',
