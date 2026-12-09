@@ -72,6 +72,10 @@ TABLES = [
 missing = [t for t in TABLES if not spark.catalog.tableExists(t)]
 assert not missing, f"Run notebook 01 first. Missing tables: {missing}"
 
+# Company documents from SharePoint (notebook 03): added when the table exists, for the AI chat.
+OPTIONAL = ["doc_content"]
+TABLES += [t for t in OPTIONAL if spark.catalog.tableExists(t)]
+
 # A Lakehouse created with "Lakehouse schemas" stores tables in Tables/<schema>/<table> (normally dbo).
 # Read the real storage folder of each table so the model points at the right place.
 def source_name(table):
