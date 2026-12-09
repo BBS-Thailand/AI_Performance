@@ -454,7 +454,10 @@
       msgs.push({ role: 'user', content: results });
       if (step === MAX_STEPS - 1) turn.text = turn.text || t('ac_too_many');
     }
-    turn.unknown = C().unknownNumbers(turn.text, toolText.join(' ') + ' ' + contextLine());
+    // Follow-up answers often reuse data fetched in earlier turns, so check against every tool result still in the conversation.
+    const earlier = msgs.filter((m) => m.role === 'user' && Array.isArray(m.content))
+      .flatMap((m) => m.content.filter((b) => b.type === 'tool_result').map((b) => (typeof b.content === 'string' ? b.content : JSON.stringify(b.content))));
+    turn.unknown = C().unknownNumbers(turn.text, [...earlier, ...toolText].join(' ') + ' ' + contextLine());
     // Keep the exchange (with its tool calls) for follow-up questions; drop the oldest turns.
     conv.history = msgs;
     const starts = conv.history.map((m, i) => (m.role === 'user' && typeof m.content === 'string' ? i : -1)).filter((i) => i >= 0);
