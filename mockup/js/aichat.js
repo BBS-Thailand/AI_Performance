@@ -607,7 +607,7 @@
     hist.loading = true; hist.error = '';
     try { hist.items = await a.listChatThreads(); } catch (e) { hist.error = e.message || String(e); }
     hist.loading = false;
-    if (cur().showHistory && A.state.chatOpen) render();
+    if ((cur().showHistory || size.wide) && A.state.chatOpen) render();
   }
 
   async function openSaved(threadId) {
@@ -679,6 +679,49 @@
       <div class="ac-a" data-turn="${i}"><div class="c3-meta"><b class="ai-who">AI</b> ${meta}</div>${stepLine}<div class="c3-body" data-ac-text>${body}</div>${warn}${charts}${btns}${srcs}</div>`;
   }
 
+  /* ================================================== panel width (drag + expand) */
+  // Side width the user dragged to, and whether the chat is full screen; kept per browser (light preference only).
+  // Full screen lays the chat over the whole window, so the screen underneath keeps its own layout.
+  const MIN_W = 320;
+  const store = { get(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { window.localStorage.setItem(k, v); } catch (e) { /* storage unavailable */ } } };
+  const size = { width: Number(store.get('aims.chat.width')) || 400, wide: store.get('aims.chat.wide') === '1' };
+  const maxW = () => Math.max(MIN_W, window.innerWidth - 360); // always leave room for the screen
+  const clampW = (w) => Math.min(maxW(), Math.max(MIN_W, Math.round(w)));
+  function applyWidth(p) {
+    if (!p) return;
+    p.classList.toggle('chat-full', size.wide);
+    p.style.width = size.wide ? '' : `${clampW(size.width)}px`;
+  }
+  function setFull(on) { size.wide = on; store.set('aims.chat.wide', on ? '1' : '0'); render(); }
+  function setWidth(p, w, save) {
+    size.width = clampW(w); size.wide = false; applyWidth(p);
+    if (save) { store.set('aims.chat.width', String(size.width)); store.set('aims.chat.wide', '0'); }
+  }
+  function bindResize(p) {
+    const h = p.querySelector('[data-ac-resize]');
+    if (!h) return;
+    h.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      h.setPointerCapture(e.pointerId);
+      p.classList.add('resizing');
+      const right = p.getBoundingClientRect().right;
+      const move = (ev) => setWidth(p, right - ev.clientX, false);
+      const up = () => {
+        h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up);
+        p.classList.remove('resizing'); setWidth(p, p.getBoundingClientRect().width, true); render();
+      };
+      h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
+    });
+    h.addEventListener('keydown', (e) => {
+      const step = e.shiftKey ? 120 : 40;
+      if (e.key === 'ArrowLeft') { e.preventDefault(); setWidth(p, p.getBoundingClientRect().width + step, true); }
+      if (e.key === 'ArrowRight') { e.preventDefault(); setWidth(p, p.getBoundingClientRect().width - step, true); }
+    });
+  }
+  window.addEventListener('resize', () => { if (A.state.chatOpen) applyWidth(panel()); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && size.wide && A.state.chatOpen) setFull(false); });
+
   function render() {
     const p = panel();
     if (!p) return;
@@ -687,15 +730,25 @@
     const turns = conv.turns.map(turnHtml).join('');
     const sugg = conv.busy ? '' : `<div class="ac-sugg"><div class="hint">${esc(t('ac_suggest'))}</div>${suggestions().map((s) => `<button class="chip" data-ac-sugg="${s.id}">${esc(s.q)}</button>`).join('')}</div>`;
     const keyNote = C().settings.key ? '' : `<p class="hint">${esc(t('ac_needs_key'))}</p>`;
-    const histBtn = api() ? `<button class="btn small ghost ${conv.showHistory ? 'on' : ''}" data-ac-hist aria-pressed="${conv.showHistory}">${esc(t('ac_hist'))}</button>` : '';
-    if (conv.showHistory && hist.items === null && !hist.loading) loadHistory();
-    const body = conv.showHistory
+    const histBtn = api() && !size.wide ? `<button class="btn small ghost ${conv.showHistory ? 'on' : ''}" data-ac-hist aria-pressed="${conv.showHistory}">${esc(t('ac_hist'))}</button>` : '';
+    // Full screen: saved chats sit in a sidebar (like Claude); side panel: behind the History button.
+    const showHist = conv.showHistory && !size.wide;
+    if ((showHist || (size.wide && api())) && hist.items === null && !hist.loading) loadHistory();
+    const newBtn = `<button class="btn small ${size.wide ? 'ac-side-new' : 'ghost'}" data-ac-new ${conv.turns.length && !conv.busy ? '' : 'disabled'}>${size.wide ? '+ ' : ''}${esc(t('ac_new'))}</button>`;
+    const side = size.wide ? `<nav class="ac-side" aria-label="${esc(t('ac_hist'))}">${newBtn}
+        <div class="ac-side-title">${esc(t('ac_hist'))}</div>
+        ${api() ? historyHtml() : `<p class="muted small">${esc(t('ac_hist_offline'))}</p>`}</nav>` : '';
+    const body = showHist
       ? `<div class="ac-msgs" id="ac-msgs"><div class="hint">${esc(t('ac_hist_title'))}</div>${historyHtml()}</div>`
       : `<div class="ac-msgs" id="ac-msgs">${turns || `<p class="muted small">${esc(t('ac_hello'))}</p>`}${sugg}</div>`;
-    p.innerHTML = `<div class="ac-wrap">
+    const wideLabel = t(size.wide ? 'ac_restore' : 'ac_expand');
+    applyWidth(p);
+    p.innerHTML = `${size.wide ? '' : `<div class="ac-resize" data-ac-resize role="separator" aria-orientation="vertical" tabindex="0"
+        aria-label="${esc(t('ac_resize'))}" title="${esc(t('ac_resize'))}"></div>`}${size.wide ? `<div class="ac-full">${side}` : ''}<div class="ac-wrap">
       <div class="ac-head"><h2>C-01 ${esc(t('ai_chat'))}</h2>
         ${histBtn}
-        <button class="btn small ghost" data-ac-new ${conv.turns.length ? '' : 'disabled'}>${esc(t('ac_new'))}</button>
+        ${size.wide ? '' : newBtn}
+        <button class="btn small ghost" data-ac-wide aria-pressed="${size.wide}" aria-label="${esc(wideLabel)}" title="${esc(wideLabel)}">${size.wide ? '⤡' : '⤢'}</button>
         <button class="btn small ghost" data-ac-close aria-label="${esc(t('ac_close'))}" title="${esc(t('ac_close'))}">✕</button></div>
       <div class="ac-context"><b>${esc(t('ac_context'))}:</b> ${esc(ctxLabel())}</div>
       ${A.Usage.barHtml()}
@@ -704,7 +757,7 @@
       <div class="ac-compose">${keyNote}
         <div class="c3-row"><textarea id="ac-text" rows="2" placeholder="${esc(t('ac_ph'))}" ${conv.busy ? 'disabled' : ''}>${esc(conv.draft)}</textarea>
         <button class="btn primary" data-ac-send ${conv.busy ? 'disabled' : ''}>${esc(t('c3_send'))}</button></div></div>
-    </div>`;
+    </div>${size.wide ? '</div>' : ''}`;
     mount(p);
   }
   const scrollDown = () => { const b = document.getElementById('ac-msgs'); if (b) b.scrollTop = b.scrollHeight; };
@@ -763,8 +816,7 @@
       const btn = conv.turns[i] && conv.turns[i].buttons[k];
       if (btn) A.go(btn.screen, btn.params);
     }));
-    const nw = p.querySelector('[data-ac-new]');
-    if (nw) nw.addEventListener('click', () => { if (!conv.busy) { convs[A.state.userId] = S0(); render(); } });
+    p.querySelectorAll('[data-ac-new]').forEach((nw) => nw.addEventListener('click', () => { if (!conv.busy) { convs[A.state.userId] = S0(); render(); } }));
     const hb = p.querySelector('[data-ac-hist]');
     if (hb) hb.addEventListener('click', () => { conv.showHistory = !conv.showHistory; if (conv.showHistory) hist.items = null; render(); });
     p.querySelectorAll('[data-ac-hist-open]').forEach((b) => b.addEventListener('click', () => openSaved(b.dataset.acHistOpen)));
@@ -773,6 +825,9 @@
     }));
     const cl = p.querySelector('[data-ac-close]');
     if (cl) cl.addEventListener('click', () => { A.state.chatOpen = false; A.render(); });
+    const wb = p.querySelector('[data-ac-wide]');
+    if (wb) wb.addEventListener('click', () => setFull(!size.wide));
+    bindResize(p);
     C().bindAiBar(p, () => { if (ta) conv.draft = ta.value; });
     scrollDown();
   }
@@ -782,8 +837,8 @@
   /* ================================================================ strings */
   I18N.add({
     en: {
-      ac_hist: 'History', ac_hist_title: 'Your saved chats (newest first)', ac_hist_loading: 'Loading saved chats…', ac_hist_empty: 'No saved chats yet.', ac_hist_error: 'Could not load saved chats: {e}', ac_hist_delete: 'Delete chat', ac_hist_confirm: 'Delete this chat from your history?', ac_save_failed: 'The chat was not saved: {e}',
-      ac_new: 'New chat', ac_close: 'Close', ac_context: 'Context', ac_ph: 'Ask about this screen… (Ctrl+Enter to send)',
+      ac_hist: 'History', ac_hist_offline: 'Saved chats appear when the app runs on Fabric and you are signed in.', ac_hist_title: 'Your saved chats (newest first)', ac_hist_loading: 'Loading saved chats…', ac_hist_empty: 'No saved chats yet.', ac_hist_error: 'Could not load saved chats: {e}', ac_hist_delete: 'Delete chat', ac_hist_confirm: 'Delete this chat from your history?', ac_save_failed: 'The chat was not saved: {e}',
+      ac_new: 'New chat', ac_close: 'Close', ac_expand: 'Full screen', ac_restore: 'Exit full screen (Esc)', ac_resize: 'Drag to resize the chat (arrow keys also work)', ac_context: 'Context', ac_ph: 'Ask about this screen… (Ctrl+Enter to send)',
       ac_hello: 'Ask about the figures on this screen and the data behind them (accounts, breakdowns, Insights, Actions, Forecast). Answers use the period and organization above; the AI only quotes figures from the app and cannot change data.',
       ac_suggest: 'Suggested questions', ac_needs_key: 'Free-text questions need an API key. Try a suggested question, or set a key above.',
       ac_working: 'Looking at the data…', ac_sources: 'Sources:', ac_open: 'Open {s}', ac_demo_tag: 'pre-written demo answer',
@@ -804,8 +859,8 @@
       ac_d_fcst: 'The operating profit landing is {l} against a budget of {b} ({v}). Without Actions the forecast is {base}; adopted Actions add {act} and Individual Factors {fac}.',
     },
     ja: {
-      ac_hist: '履歴', ac_hist_title: '保存したチャット（新しい順）', ac_hist_loading: '保存したチャットを読み込み中…', ac_hist_empty: '保存したチャットはまだありません。', ac_hist_error: '保存したチャットを読み込めません: {e}', ac_hist_delete: 'チャットを削除', ac_hist_confirm: 'このチャットを履歴から削除しますか？', ac_save_failed: 'チャットを保存できませんでした: {e}',
-      ac_new: '新しいチャット', ac_close: '閉じる', ac_context: '文脈', ac_ph: 'この画面について質問…（Ctrl+Enterで送信）',
+      ac_hist: '履歴', ac_hist_offline: '保存したチャットは、Fabric 上でサインインしたときに表示されます。', ac_hist_title: '保存したチャット（新しい順）', ac_hist_loading: '保存したチャットを読み込み中…', ac_hist_empty: '保存したチャットはまだありません。', ac_hist_error: '保存したチャットを読み込めません: {e}', ac_hist_delete: 'チャットを削除', ac_hist_confirm: 'このチャットを履歴から削除しますか？', ac_save_failed: 'チャットを保存できませんでした: {e}',
+      ac_new: '新しいチャット', ac_close: '閉じる', ac_expand: '全画面', ac_restore: '全画面を終了 (Esc)', ac_resize: 'ドラッグして幅を変更（矢印キーも可）', ac_context: '文脈', ac_ph: 'この画面について質問…（Ctrl+Enterで送信）',
       ac_hello: 'この画面の数値と、その元になるデータ（科目・内訳・インサイト・施策・着地見込）について質問できます。回答は上の年月度・組織が前提です。AIはアプリの数値だけを引用し、データは変更できません。',
       ac_suggest: '質問の例', ac_needs_key: '自由入力の質問にはAPIキーが必要です。質問の例を試すか、上でキーを設定してください。',
       ac_working: 'データを確認中…', ac_sources: '出典：', ac_open: '{s} を開く', ac_demo_tag: 'デモ用の定型回答',
@@ -826,8 +881,8 @@
       ac_d_fcst: '営業利益の着地見込は {l}（予算 {b}、差 {v}）です。施策なしの予測は {base}、採用済み施策が {act}、個別要因が {fac} です。',
     },
     th: {
-      ac_hist: 'ประวัติ', ac_hist_title: 'แชทที่บันทึกไว้ (ล่าสุดก่อน)', ac_hist_loading: 'กำลังโหลดแชทที่บันทึกไว้…', ac_hist_empty: 'ยังไม่มีแชทที่บันทึกไว้', ac_hist_error: 'โหลดแชทที่บันทึกไว้ไม่ได้: {e}', ac_hist_delete: 'ลบแชท', ac_hist_confirm: 'ลบแชทนี้ออกจากประวัติใช่ไหม?', ac_save_failed: 'บันทึกแชทไม่สำเร็จ: {e}',
-      ac_new: 'แชทใหม่', ac_close: 'ปิด', ac_context: 'บริบท', ac_ph: 'ถามเกี่ยวกับหน้าจอนี้… (Ctrl+Enter เพื่อส่ง)',
+      ac_hist: 'ประวัติ', ac_hist_offline: 'แชทที่บันทึกไว้จะแสดงเมื่อเปิดแอปบน Fabric และลงชื่อเข้าใช้แล้ว', ac_hist_title: 'แชทที่บันทึกไว้ (ล่าสุดก่อน)', ac_hist_loading: 'กำลังโหลดแชทที่บันทึกไว้…', ac_hist_empty: 'ยังไม่มีแชทที่บันทึกไว้', ac_hist_error: 'โหลดแชทที่บันทึกไว้ไม่ได้: {e}', ac_hist_delete: 'ลบแชท', ac_hist_confirm: 'ลบแชทนี้ออกจากประวัติใช่ไหม?', ac_save_failed: 'บันทึกแชทไม่สำเร็จ: {e}',
+      ac_new: 'แชทใหม่', ac_close: 'ปิด', ac_expand: 'เต็มจอ', ac_restore: 'ออกจากเต็มจอ (Esc)', ac_resize: 'ลากเพื่อปรับความกว้าง (ใช้ปุ่มลูกศรได้)', ac_context: 'บริบท', ac_ph: 'ถามเกี่ยวกับหน้าจอนี้… (Ctrl+Enter เพื่อส่ง)',
       ac_hello: 'ถามเกี่ยวกับตัวเลขในหน้าจอนี้และข้อมูลเบื้องหลัง (บัญชี การแยกย่อย Insight แอคชัน การคาดการณ์) คำตอบอ้างอิงงวดและองค์กรด้านบน AI อ้างอิงเฉพาะตัวเลขในแอปและแก้ไขข้อมูลไม่ได้',
       ac_suggest: 'ตัวอย่างคำถาม', ac_needs_key: 'คำถามแบบพิมพ์เองต้องใช้ API key ลองใช้ตัวอย่างคำถาม หรือตั้งค่า key ด้านบน',
       ac_working: 'กำลังดูข้อมูล…', ac_sources: 'แหล่งที่มา:', ac_open: 'เปิด {s}', ac_demo_tag: 'คำตอบตัวอย่างสำหรับเดโม',
@@ -848,8 +903,8 @@
       ac_d_fcst: 'คาดการณ์กำไรจากการดำเนินงานอยู่ที่ {l} เทียบงบประมาณ {b} ({v}) หากไม่มีแอคชันจะเป็น {base} แอคชันที่อนุมัติเพิ่ม {act} และปัจจัยเฉพาะ {fac}',
     },
     'zh-Hans': {
-      ac_hist: '历史', ac_hist_title: '已保存的对话（最新在前）', ac_hist_loading: '正在加载已保存的对话…', ac_hist_empty: '还没有已保存的对话。', ac_hist_error: '无法加载已保存的对话: {e}', ac_hist_delete: '删除对话', ac_hist_confirm: '从历史中删除此对话吗？', ac_save_failed: '对话未保存: {e}',
-      ac_new: '新对话', ac_close: '关闭', ac_context: '上下文', ac_ph: '询问此画面…（Ctrl+Enter 发送）',
+      ac_hist: '历史', ac_hist_offline: '在 Fabric 上登录后，会显示已保存的对话。', ac_hist_title: '已保存的对话（最新在前）', ac_hist_loading: '正在加载已保存的对话…', ac_hist_empty: '还没有已保存的对话。', ac_hist_error: '无法加载已保存的对话: {e}', ac_hist_delete: '删除对话', ac_hist_confirm: '从历史中删除此对话吗？', ac_save_failed: '对话未保存: {e}',
+      ac_new: '新对话', ac_close: '关闭', ac_expand: '全屏', ac_restore: '退出全屏 (Esc)', ac_resize: '拖动以调整宽度（也可用方向键）', ac_context: '上下文', ac_ph: '询问此画面…（Ctrl+Enter 发送）',
       ac_hello: '可询问此画面上的数值及其背后的数据（科目、细分、洞察、行动、预测）。回答以上方的期间和组织为前提；AI只引用应用中的数值，不能修改数据。',
       ac_suggest: '推荐问题', ac_needs_key: '自由输入的问题需要API密钥。请尝试推荐问题，或在上方设置密钥。',
       ac_working: '正在查看数据…', ac_sources: '来源：', ac_open: '打开 {s}', ac_demo_tag: '演示用预设回答',
@@ -870,8 +925,8 @@
       ac_d_fcst: '营业利润年末预测为 {l}，预算 {b}（{v}）。无行动时的预测为 {base}；已采纳行动 {act}，个别因素 {fac}。',
     },
     'zh-Hant': {
-      ac_hist: '歷史', ac_hist_title: '已儲存的對話（最新在前）', ac_hist_loading: '正在載入已儲存的對話…', ac_hist_empty: '還沒有已儲存的對話。', ac_hist_error: '無法載入已儲存的對話: {e}', ac_hist_delete: '刪除對話', ac_hist_confirm: '從歷史中刪除此對話嗎？', ac_save_failed: '對話未儲存: {e}',
-      ac_new: '新對話', ac_close: '關閉', ac_context: '情境', ac_ph: '詢問此畫面…（Ctrl+Enter 傳送）',
+      ac_hist: '歷史', ac_hist_offline: '在 Fabric 上登入後，會顯示已儲存的對話。', ac_hist_title: '已儲存的對話（最新在前）', ac_hist_loading: '正在載入已儲存的對話…', ac_hist_empty: '還沒有已儲存的對話。', ac_hist_error: '無法載入已儲存的對話: {e}', ac_hist_delete: '刪除對話', ac_hist_confirm: '從歷史中刪除此對話嗎？', ac_save_failed: '對話未儲存: {e}',
+      ac_new: '新對話', ac_close: '關閉', ac_expand: '全螢幕', ac_restore: '結束全螢幕 (Esc)', ac_resize: '拖曳以調整寬度（也可用方向鍵）', ac_context: '情境', ac_ph: '詢問此畫面…（Ctrl+Enter 傳送）',
       ac_hello: '可詢問此畫面上的數值及其背後的資料（科目、細分、洞察、行動、預測）。回答以上方的期間與組織為前提；AI只引用應用程式中的數值，無法修改資料。',
       ac_suggest: '建議問題', ac_needs_key: '自由輸入的問題需要API金鑰。請嘗試建議問題，或在上方設定金鑰。',
       ac_working: '正在查看資料…', ac_sources: '來源：', ac_open: '開啟 {s}', ac_demo_tag: '示範用預設回答',
@@ -892,8 +947,8 @@
       ac_d_fcst: '營業利益年底預測為 {l}，預算 {b}（{v}）。無行動時的預測為 {base}；已採納行動 {act}，個別因素 {fac}。',
     },
     id: {
-      ac_hist: 'Riwayat', ac_hist_title: 'Obrolan tersimpan (terbaru dulu)', ac_hist_loading: 'Memuat obrolan tersimpan…', ac_hist_empty: 'Belum ada obrolan tersimpan.', ac_hist_error: 'Tidak dapat memuat obrolan tersimpan: {e}', ac_hist_delete: 'Hapus obrolan', ac_hist_confirm: 'Hapus obrolan ini dari riwayat?', ac_save_failed: 'Obrolan tidak tersimpan: {e}',
-      ac_new: 'Obrolan baru', ac_close: 'Tutup', ac_context: 'Konteks', ac_ph: 'Tanya tentang layar ini… (Ctrl+Enter untuk mengirim)',
+      ac_hist: 'Riwayat', ac_hist_offline: 'Obrolan tersimpan muncul saat aplikasi berjalan di Fabric dan Anda sudah masuk.', ac_hist_title: 'Obrolan tersimpan (terbaru dulu)', ac_hist_loading: 'Memuat obrolan tersimpan…', ac_hist_empty: 'Belum ada obrolan tersimpan.', ac_hist_error: 'Tidak dapat memuat obrolan tersimpan: {e}', ac_hist_delete: 'Hapus obrolan', ac_hist_confirm: 'Hapus obrolan ini dari riwayat?', ac_save_failed: 'Obrolan tidak tersimpan: {e}',
+      ac_new: 'Obrolan baru', ac_close: 'Tutup', ac_expand: 'Layar penuh', ac_restore: 'Keluar layar penuh (Esc)', ac_resize: 'Seret untuk mengubah lebar (tombol panah juga bisa)', ac_context: 'Konteks', ac_ph: 'Tanya tentang layar ini… (Ctrl+Enter untuk mengirim)',
       ac_hello: 'Tanyakan angka di layar ini dan data di baliknya (akun, rincian, Insight, aksi, proyeksi). Jawaban memakai periode dan organisasi di atas; AI hanya mengutip angka dari aplikasi dan tidak dapat mengubah data.',
       ac_suggest: 'Contoh pertanyaan', ac_needs_key: 'Pertanyaan bebas memerlukan kunci API. Coba contoh pertanyaan, atau atur kunci di atas.',
       ac_working: 'Memeriksa data…', ac_sources: 'Sumber:', ac_open: 'Buka {s}', ac_demo_tag: 'jawaban demo yang sudah disiapkan',
@@ -914,8 +969,8 @@
       ac_d_fcst: 'Proyeksi laba operasi {l} dibanding anggaran {b} ({v}). Tanpa aksi proyeksinya {base}; aksi yang diadopsi menambah {act} dan faktor individual {fac}.',
     },
     vi: {
-      ac_hist: 'Lịch sử', ac_hist_title: 'Cuộc trò chuyện đã lưu (mới nhất trước)', ac_hist_loading: 'Đang tải cuộc trò chuyện đã lưu…', ac_hist_empty: 'Chưa có cuộc trò chuyện nào được lưu.', ac_hist_error: 'Không tải được cuộc trò chuyện đã lưu: {e}', ac_hist_delete: 'Xóa cuộc trò chuyện', ac_hist_confirm: 'Xóa cuộc trò chuyện này khỏi lịch sử?', ac_save_failed: 'Chưa lưu được cuộc trò chuyện: {e}',
-      ac_new: 'Trò chuyện mới', ac_close: 'Đóng', ac_context: 'Ngữ cảnh', ac_ph: 'Hỏi về màn hình này… (Ctrl+Enter để gửi)',
+      ac_hist: 'Lịch sử', ac_hist_offline: 'Các cuộc trò chuyện đã lưu sẽ hiện khi ứng dụng chạy trên Fabric và bạn đã đăng nhập.', ac_hist_title: 'Cuộc trò chuyện đã lưu (mới nhất trước)', ac_hist_loading: 'Đang tải cuộc trò chuyện đã lưu…', ac_hist_empty: 'Chưa có cuộc trò chuyện nào được lưu.', ac_hist_error: 'Không tải được cuộc trò chuyện đã lưu: {e}', ac_hist_delete: 'Xóa cuộc trò chuyện', ac_hist_confirm: 'Xóa cuộc trò chuyện này khỏi lịch sử?', ac_save_failed: 'Chưa lưu được cuộc trò chuyện: {e}',
+      ac_new: 'Trò chuyện mới', ac_close: 'Đóng', ac_expand: 'Toàn màn hình', ac_restore: 'Thoát toàn màn hình (Esc)', ac_resize: 'Kéo để đổi độ rộng (có thể dùng phím mũi tên)', ac_context: 'Ngữ cảnh', ac_ph: 'Hỏi về màn hình này… (Ctrl+Enter để gửi)',
       ac_hello: 'Hỏi về số liệu trên màn hình này và dữ liệu phía sau (tài khoản, phân tích chi tiết, Insight, hành động, dự báo). Câu trả lời dựa trên kỳ và tổ chức ở trên; AI chỉ trích dẫn số liệu của ứng dụng và không thể thay đổi dữ liệu.',
       ac_suggest: 'Câu hỏi gợi ý', ac_needs_key: 'Câu hỏi tự do cần khóa API. Hãy thử câu hỏi gợi ý hoặc đặt khóa ở trên.',
       ac_working: 'Đang xem dữ liệu…', ac_sources: 'Nguồn:', ac_open: 'Mở {s}', ac_demo_tag: 'câu trả lời demo soạn sẵn',
