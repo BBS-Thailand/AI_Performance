@@ -152,6 +152,20 @@ function fingerprint(rows) {
   return { n, sum: Math.round(sum * 100) / 100 };
 }
 
+/* ------------------------------------------------------------------ company documents */
+/** Loads doc_content (SharePoint documents, notebook 03) for the AI chat, without holding up the app.
+ * Replaces the simulated copy (data/mock-docs.js); a failure leaves an error the chat tool reports. */
+async function loadDocs(client) {
+  const simulated = (window.AIMS_DOCS && window.AIMS_DOCS.rows) || [];
+  window.AIMS_DOCS = { source: 'live', loading: true, rows: [] };
+  try {
+    window.AIMS_DOCS = { source: 'live', rows: shapeRows('doc_content', await query(client, 'doc_content'), simulated) };
+  } catch (e) {
+    window.AIMS_DOCS = { source: 'live', rows: [], error: `${message(e)} (is the doc_content table in the sm_aims semantic model?)` };
+    console.warn('Company documents not loaded:', e);
+  }
+}
+
 /* ------------------------------------------------------------------ app functions */
 /** Exposes the app functions to the plain-script app (window.AimsLive.api) once the user is signed in. */
 function exposeApi(client) {
@@ -183,6 +197,7 @@ async function loadLive(client, startApp) {
     `Insights, Actions and chats are still simulated.${same ? '' : `\nSimulated copy had ${before.n} rows, total ${before.sum}.`}`);
   hide();
   startApp();
+  loadDocs(client);
 }
 function startMock(startApp, reason) {
   hide();
