@@ -117,7 +117,7 @@
   "actor_id": "RUN-202705",
   "event_type": "AI_ASSESSMENT",
   "old_value": null,
-  "new_value": "ON_TRACK / 5% / outlook 7",
+  "new_value": "AT_RISK / 0% / outlook 7",
   "occurred_at": "2027-06-03T00:00:00Z"
  },
  {
@@ -128,7 +128,7 @@
   "actor_id": "RUN-202706",
   "event_type": "AI_ASSESSMENT",
   "old_value": null,
-  "new_value": "ON_TRACK / 20% / outlook 6",
+  "new_value": "AT_RISK / 6% / outlook 6",
   "occurred_at": "2027-07-03T00:00:00Z"
  },
  {
@@ -139,7 +139,7 @@
   "actor_id": "RUN-202705",
   "event_type": "AI_ASSESSMENT",
   "old_value": null,
-  "new_value": "ON_TRACK / 5% / outlook 3",
+  "new_value": "AT_RISK / 0% / outlook 3",
   "occurred_at": "2027-06-03T00:00:00Z"
  },
  {
@@ -150,7 +150,7 @@
   "actor_id": "RUN-202706",
   "event_type": "AI_ASSESSMENT",
   "old_value": null,
-  "new_value": "ON_TRACK / 15% / outlook 2.5",
+  "new_value": "EFFECTIVE / 7% / outlook 2.5",
   "occurred_at": "2027-07-03T00:00:00Z"
  },
  {
@@ -161,7 +161,7 @@
   "actor_id": "RUN-202705",
   "event_type": "AI_ASSESSMENT",
   "old_value": null,
-  "new_value": "ON_TRACK / 10% / outlook 6",
+  "new_value": "AT_RISK / 0% / outlook 6",
   "occurred_at": "2027-06-03T00:00:00Z"
  },
  {
@@ -172,7 +172,7 @@
   "actor_id": "RUN-202706",
   "event_type": "AI_ASSESSMENT",
   "old_value": null,
-  "new_value": "ON_TRACK / 25% / outlook 5",
+  "new_value": "ON_TRACK / 5% / outlook 5",
   "occurred_at": "2027-07-03T00:00:00Z"
  },
  {
@@ -183,7 +183,7 @@
   "actor_id": "RUN-202705",
   "event_type": "AI_ASSESSMENT",
   "old_value": null,
-  "new_value": "ON_TRACK / 5% / outlook 4",
+  "new_value": "AT_RISK / 0% / outlook 4",
   "occurred_at": "2027-06-03T00:00:00Z"
  },
  {
@@ -194,7 +194,7 @@
   "actor_id": "RUN-202706",
   "event_type": "AI_ASSESSMENT",
   "old_value": null,
-  "new_value": "DELAYED / 10% / outlook 3",
+  "new_value": "DELAYED / 3% / outlook 3",
   "occurred_at": "2027-07-03T00:00:00Z"
  },
  {
@@ -205,7 +205,7 @@
   "actor_id": "RUN-202704",
   "event_type": "AI_ASSESSMENT",
   "old_value": null,
-  "new_value": "ON_TRACK / 30% / outlook 3",
+  "new_value": "DELAYED / 23% / outlook 3",
   "occurred_at": "2027-05-03T00:00:00Z"
  },
  {
@@ -216,7 +216,7 @@
   "actor_id": "RUN-202705",
   "event_type": "AI_ASSESSMENT",
   "old_value": null,
-  "new_value": "EFFECTIVE / 65% / outlook 2.8",
+  "new_value": "DELAYED / 53% / outlook 2.8",
   "occurred_at": "2027-06-03T00:00:00Z"
  },
  {
@@ -227,7 +227,7 @@
   "actor_id": "RUN-202706",
   "event_type": "AI_ASSESSMENT",
   "old_value": null,
-  "new_value": "COMPLETED / 100% / outlook 2.5",
+  "new_value": "COMPLETED / 83% / outlook 2.5",
   "occurred_at": "2027-07-03T00:00:00Z"
  },
  {
@@ -238,7 +238,7 @@
   "actor_id": "RUN-202705",
   "event_type": "AI_ASSESSMENT",
   "old_value": null,
-  "new_value": "ON_TRACK / 20% / outlook 2.5",
+  "new_value": "AT_RISK / 4% / outlook 2.5",
   "occurred_at": "2027-06-03T00:00:00Z"
  },
  {
@@ -249,7 +249,7 @@
   "actor_id": "RUN-202706",
   "event_type": "AI_ASSESSMENT",
   "old_value": null,
-  "new_value": "AT_RISK / 40% / outlook 1.5",
+  "new_value": "DELAYED / 12% / outlook 1.5",
   "occurred_at": "2027-07-03T00:00:00Z"
  },
  {
@@ -260,7 +260,7 @@
   "actor_id": "RUN-202705",
   "event_type": "AI_ASSESSMENT",
   "old_value": null,
-  "new_value": "ON_TRACK / 0% / outlook 4.5",
+  "new_value": "AT_RISK / 0% / outlook 4.5",
   "occurred_at": "2027-06-03T00:00:00Z"
  },
  {
@@ -271,7 +271,7 @@
   "actor_id": "RUN-202706",
   "event_type": "AI_ASSESSMENT",
   "old_value": null,
-  "new_value": "DELAYED / 10% / outlook 1.5",
+  "new_value": "AT_RISK / 0% / outlook 1.5",
   "occurred_at": "2027-07-03T00:00:00Z"
  },
  {

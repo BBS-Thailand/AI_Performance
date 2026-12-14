@@ -122,7 +122,6 @@
     if (!local.metric || !targets.includes(local.metric)) local.metric = targets.includes(A.boardUi.metric) ? A.boardUi.metric : (targets.includes('OP') ? 'OP' : targets[0]);
     const m = local.metric;
     const tot = M.actionTotals(a.action_id, state.periodId, m);
-    const prog = M.actionProgress(a.action_id, state.periodId);
     const expected = M.expectedProgress(a, state.periodId);
     const vsExp = tot.planToDate ? tot.actualToDate / tot.planToDate : null;
     const vsPlan = tot.planAnnual ? tot.outlookFY / tot.planAnnual : null;
@@ -145,7 +144,7 @@
       tile(esc(t('kpi_expected', { month: A.monthLabel(state.periodId) })), fmt(tot.planToDate, 2), esc(t('kpi_expected_sub'))),
       tile(esc(t('kpi_actual')), fmt(tot.actualToDate, 2), esc(t('kpi_actual_sub', { p: pct(vsExp) })), ratioCls(vsExp)),
       tile(esc(t('kpi_outlook')), fmt(tot.outlookFY, 2), esc(t('kpi_outlook_sub', { p: pct(vsPlan) })), ratioCls(vsPlan)),
-      tile(esc(t('progress')), `${prog ? prog.progress_pct : 0}%`, esc(t('kpi_progress_sub', { p: expected }))),
+      tile(esc(t('progress')), `${M.progressPct(a.action_id, state.periodId)}%`, esc(t('kpi_progress_sub', { p: expected }))),
       tile(esc(t('kpi_factor')), exclIds.length ? exclIds.join(', ') : '—', exclIds.length ? esc(factorSub) : esc(t('no_factor'))),
     ].join('');
     const metricSeg = targets.length > 1 ? `<div class="seg">${targets.map((x) => `<button class="seg-btn ${x === m ? 'on' : ''}" data-metric="${x}">${esc(t(x))}</button>`).join('')}</div>` : '';

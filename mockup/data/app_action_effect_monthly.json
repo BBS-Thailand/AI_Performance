@@ -516,7 +516,7 @@
   "action_id": "ACT-001-OS-A01",
   "metric_id": "REV",
   "period_id": 202705,
-  "planned_effect": 1.12,
+  "planned_effect": 0.32,
   "actual_effect": 0,
   "outlook_effect": null,
   "excluded_factor_amount": null
@@ -525,7 +525,7 @@
   "action_id": "ACT-001-OS-A01",
   "metric_id": "GP",
   "period_id": 202705,
-  "planned_effect": 0.28,
+  "planned_effect": 0.08,
   "actual_effect": 0,
   "outlook_effect": null,
   "excluded_factor_amount": null
@@ -534,7 +534,7 @@
   "action_id": "ACT-001-OS-A01",
   "metric_id": "OP",
   "period_id": 202705,
-  "planned_effect": 0.28,
+  "planned_effect": 0.08,
   "actual_effect": 0,
   "outlook_effect": null,
   "excluded_factor_amount": null
@@ -543,7 +543,7 @@
   "action_id": "ACT-001-OS-A01",
   "metric_id": "REV",
   "period_id": 202706,
-  "planned_effect": 1.12,
+  "planned_effect": 0.32,
   "actual_effect": 0.8,
   "outlook_effect": null,
   "excluded_factor_amount": null
@@ -552,7 +552,7 @@
   "action_id": "ACT-001-OS-A01",
   "metric_id": "GP",
   "period_id": 202706,
-  "planned_effect": 0.28,
+  "planned_effect": 0.08,
   "actual_effect": 0.2,
   "outlook_effect": null,
   "excluded_factor_amount": null
@@ -561,7 +561,7 @@
   "action_id": "ACT-001-OS-A01",
   "metric_id": "OP",
   "period_id": 202706,
-  "planned_effect": 0.28,
+  "planned_effect": 0.08,
   "actual_effect": 0.2,
   "outlook_effect": null,
   "excluded_factor_amount": null
@@ -570,7 +570,7 @@
   "action_id": "ACT-001-OS-A01",
   "metric_id": "REV",
   "period_id": 202707,
-  "planned_effect": 1.12,
+  "planned_effect": 1.28,
   "actual_effect": null,
   "outlook_effect": 1.04,
   "excluded_factor_amount": null
@@ -579,7 +579,7 @@
   "action_id": "ACT-001-OS-A01",
   "metric_id": "GP",
   "period_id": 202707,
-  "planned_effect": 0.28,
+  "planned_effect": 0.32,
   "actual_effect": null,
   "outlook_effect": 0.26,
   "excluded_factor_amount": null
@@ -588,7 +588,7 @@
   "action_id": "ACT-001-OS-A01",
   "metric_id": "OP",
   "period_id": 202707,
-  "planned_effect": 0.28,
+  "planned_effect": 0.32,
   "actual_effect": null,
   "outlook_effect": 0.26,
   "excluded_factor_amount": null
@@ -597,7 +597,7 @@
   "action_id": "ACT-001-OS-A01",
   "metric_id": "REV",
   "period_id": 202708,
-  "planned_effect": 1.08,
+  "planned_effect": 1.28,
   "actual_effect": null,
   "outlook_effect": 1.04,
   "excluded_factor_amount": null
@@ -606,7 +606,7 @@
   "action_id": "ACT-001-OS-A01",
   "metric_id": "GP",
   "period_id": 202708,
-  "planned_effect": 0.27,
+  "planned_effect": 0.32,
   "actual_effect": null,
   "outlook_effect": 0.26,
   "excluded_factor_amount": null
@@ -615,7 +615,7 @@
   "action_id": "ACT-001-OS-A01",
   "metric_id": "OP",
   "period_id": 202708,
-  "planned_effect": 0.27,
+  "planned_effect": 0.32,
   "actual_effect": null,
   "outlook_effect": 0.26,
   "excluded_factor_amount": null
@@ -624,7 +624,7 @@
   "action_id": "ACT-001-OS-A01",
   "metric_id": "REV",
   "period_id": 202709,
-  "planned_effect": 1.08,
+  "planned_effect": 1.28,
   "actual_effect": null,
   "outlook_effect": 1.04,
   "excluded_factor_amount": null
@@ -633,7 +633,7 @@
   "action_id": "ACT-001-OS-A01",
   "metric_id": "GP",
   "period_id": 202709,
-  "planned_effect": 0.27,
+  "planned_effect": 0.32,
   "actual_effect": null,
   "outlook_effect": 0.26,
   "excluded_factor_amount": null
@@ -642,7 +642,7 @@
   "action_id": "ACT-001-OS-A01",
   "metric_id": "OP",
   "period_id": 202709,
-  "planned_effect": 0.27,
+  "planned_effect": 0.32,
   "actual_effect": null,
   "outlook_effect": 0.26,
   "excluded_factor_amount": null
@@ -651,7 +651,7 @@
   "action_id": "ACT-001-OS-A01",
   "metric_id": "REV",
   "period_id": 202710,
-  "planned_effect": 1.08,
+  "planned_effect": 1.28,
   "actual_effect": null,
   "outlook_effect": 1.04,
   "excluded_factor_amount": null
@@ -660,7 +660,7 @@
   "action_id": "ACT-001-OS-A01",
   "metric_id": "GP",
   "period_id": 202710,
-  "planned_effect": 0.27,
+  "planned_effect": 0.32,
   "actual_effect": null,
   "outlook_effect": 0.26,
   "excluded_factor_amount": null
@@ -669,7 +669,7 @@
   "action_id": "ACT-001-OS-A01",
   "metric_id": "OP",
   "period_id": 202710,
-  "planned_effect": 0.27,
+  "planned_effect": 0.32,
   "actual_effect": null,
   "outlook_effect": 0.26,
   "excluded_factor_amount": null
@@ -678,7 +678,7 @@
   "action_id": "ACT-001-OS-A01",
   "metric_id": "REV",
   "period_id": 202711,
-  "planned_effect": 1.08,
+  "planned_effect": 1.28,
   "actual_effect": null,
   "outlook_effect": 1.04,
   "excluded_factor_amount": null
@@ -687,7 +687,7 @@
   "action_id": "ACT-001-OS-A01",
   "metric_id": "GP",
   "period_id": 202711,
-  "planned_effect": 0.27,
+  "planned_effect": 0.32,
   "actual_effect": null,
   "outlook_effect": 0.26,
   "excluded_factor_amount": null
@@ -696,7 +696,7 @@
   "action_id": "ACT-001-OS-A01",
   "metric_id": "OP",
   "period_id": 202711,
-  "planned_effect": 0.27,
+  "planned_effect": 0.32,
   "actual_effect": null,
   "outlook_effect": 0.26,
   "excluded_factor_amount": null
@@ -705,7 +705,7 @@
   "action_id": "ACT-001-OS-A01",
   "metric_id": "REV",
   "period_id": 202712,
-  "planned_effect": 1.08,
+  "planned_effect": 1.24,
   "actual_effect": null,
   "outlook_effect": 1,
   "excluded_factor_amount": null
@@ -714,7 +714,7 @@
   "action_id": "ACT-001-OS-A01",
   "metric_id": "GP",
   "period_id": 202712,
-  "planned_effect": 0.27,
+  "planned_effect": 0.31,
   "actual_effect": null,
   "outlook_effect": 0.25,
   "excluded_factor_amount": null
@@ -723,7 +723,7 @@
   "action_id": "ACT-001-OS-A01",
   "metric_id": "OP",
   "period_id": 202712,
-  "planned_effect": 0.27,
+  "planned_effect": 0.31,
   "actual_effect": null,
   "outlook_effect": 0.25,
   "excluded_factor_amount": null
@@ -732,7 +732,7 @@
   "action_id": "ACT-001-OS-A01",
   "metric_id": "REV",
   "period_id": 202801,
-  "planned_effect": 1.08,
+  "planned_effect": 1.24,
   "actual_effect": null,
   "outlook_effect": 1,
   "excluded_factor_amount": null
@@ -741,7 +741,7 @@
   "action_id": "ACT-001-OS-A01",
   "metric_id": "GP",
   "period_id": 202801,
-  "planned_effect": 0.27,
+  "planned_effect": 0.31,
   "actual_effect": null,
   "outlook_effect": 0.25,
   "excluded_factor_amount": null
@@ -750,7 +750,7 @@
   "action_id": "ACT-001-OS-A01",
   "metric_id": "OP",
   "period_id": 202801,
-  "planned_effect": 0.27,
+  "planned_effect": 0.31,
   "actual_effect": null,
   "outlook_effect": 0.25,
   "excluded_factor_amount": null
@@ -759,7 +759,7 @@
   "action_id": "ACT-001-OS-A01",
   "metric_id": "REV",
   "period_id": 202802,
-  "planned_effect": 1.08,
+  "planned_effect": 1.24,
   "actual_effect": null,
   "outlook_effect": 1,
   "excluded_factor_amount": null
@@ -768,7 +768,7 @@
   "action_id": "ACT-001-OS-A01",
   "metric_id": "GP",
   "period_id": 202802,
-  "planned_effect": 0.27,
+  "planned_effect": 0.31,
   "actual_effect": null,
   "outlook_effect": 0.25,
   "excluded_factor_amount": null
@@ -777,7 +777,7 @@
   "action_id": "ACT-001-OS-A01",
   "metric_id": "OP",
   "period_id": 202802,
-  "planned_effect": 0.27,
+  "planned_effect": 0.31,
   "actual_effect": null,
   "outlook_effect": 0.25,
   "excluded_factor_amount": null
@@ -786,7 +786,7 @@
   "action_id": "ACT-001-OS-A01",
   "metric_id": "REV",
   "period_id": 202803,
-  "planned_effect": 1.08,
+  "planned_effect": 1.24,
   "actual_effect": null,
   "outlook_effect": 1,
   "excluded_factor_amount": null
@@ -795,7 +795,7 @@
   "action_id": "ACT-001-OS-A01",
   "metric_id": "GP",
   "period_id": 202803,
-  "planned_effect": 0.27,
+  "planned_effect": 0.31,
   "actual_effect": null,
   "outlook_effect": 0.25,
   "excluded_factor_amount": null
@@ -804,7 +804,7 @@
   "action_id": "ACT-001-OS-A01",
   "metric_id": "OP",
   "period_id": 202803,
-  "planned_effect": 0.27,
+  "planned_effect": 0.31,
   "actual_effect": null,
   "outlook_effect": 0.25,
   "excluded_factor_amount": null
@@ -813,7 +813,7 @@
   "action_id": "ACT-002-MF-A01",
   "metric_id": "GP",
   "period_id": 202705,
-  "planned_effect": 0.55,
+  "planned_effect": 0.16,
   "actual_effect": 0,
   "outlook_effect": null,
   "excluded_factor_amount": null
@@ -822,7 +822,7 @@
   "action_id": "ACT-002-MF-A01",
   "metric_id": "OP",
   "period_id": 202705,
-  "planned_effect": 0.55,
+  "planned_effect": 0.16,
   "actual_effect": 0,
   "outlook_effect": null,
   "excluded_factor_amount": null
@@ -831,7 +831,7 @@
   "action_id": "ACT-002-MF-A01",
   "metric_id": "GP",
   "period_id": 202706,
-  "planned_effect": 0.55,
+  "planned_effect": 0.16,
   "actual_effect": 0.3,
   "outlook_effect": null,
   "excluded_factor_amount": null
@@ -840,7 +840,7 @@
   "action_id": "ACT-002-MF-A01",
   "metric_id": "OP",
   "period_id": 202706,
-  "planned_effect": 0.55,
+  "planned_effect": 0.16,
   "actual_effect": 0.3,
   "outlook_effect": null,
   "excluded_factor_amount": null
@@ -849,7 +849,7 @@
   "action_id": "ACT-002-MF-A01",
   "metric_id": "GP",
   "period_id": 202707,
-  "planned_effect": 0.55,
+  "planned_effect": 0.64,
   "actual_effect": null,
   "outlook_effect": 0.53,
   "excluded_factor_amount": null
@@ -858,7 +858,7 @@
   "action_id": "ACT-002-MF-A01",
   "metric_id": "OP",
   "period_id": 202707,
-  "planned_effect": 0.55,
+  "planned_effect": 0.64,
   "actual_effect": null,
   "outlook_effect": 0.53,
   "excluded_factor_amount": null
@@ -867,7 +867,7 @@
   "action_id": "ACT-002-MF-A01",
   "metric_id": "GP",
   "period_id": 202708,
-  "planned_effect": 0.55,
+  "planned_effect": 0.63,
   "actual_effect": null,
   "outlook_effect": 0.53,
   "excluded_factor_amount": null
@@ -876,7 +876,7 @@
   "action_id": "ACT-002-MF-A01",
   "metric_id": "OP",
   "period_id": 202708,
-  "planned_effect": 0.55,
+  "planned_effect": 0.63,
   "actual_effect": null,
   "outlook_effect": 0.53,
   "excluded_factor_amount": null
@@ -885,7 +885,7 @@
   "action_id": "ACT-002-MF-A01",
   "metric_id": "GP",
   "period_id": 202709,
-  "planned_effect": 0.55,
+  "planned_effect": 0.63,
   "actual_effect": null,
   "outlook_effect": 0.52,
   "excluded_factor_amount": null
@@ -894,7 +894,7 @@
   "action_id": "ACT-002-MF-A01",
   "metric_id": "OP",
   "period_id": 202709,
-  "planned_effect": 0.55,
+  "planned_effect": 0.63,
   "actual_effect": null,
   "outlook_effect": 0.52,
   "excluded_factor_amount": null
@@ -903,7 +903,7 @@
   "action_id": "ACT-002-MF-A01",
   "metric_id": "GP",
   "period_id": 202710,
-  "planned_effect": 0.55,
+  "planned_effect": 0.63,
   "actual_effect": null,
   "outlook_effect": 0.52,
   "excluded_factor_amount": null
@@ -912,7 +912,7 @@
   "action_id": "ACT-002-MF-A01",
   "metric_id": "OP",
   "period_id": 202710,
-  "planned_effect": 0.55,
+  "planned_effect": 0.63,
   "actual_effect": null,
   "outlook_effect": 0.52,
   "excluded_factor_amount": null
@@ -921,7 +921,7 @@
   "action_id": "ACT-002-MF-A01",
   "metric_id": "GP",
   "period_id": 202711,
-  "planned_effect": 0.54,
+  "planned_effect": 0.63,
   "actual_effect": null,
   "outlook_effect": 0.52,
   "excluded_factor_amount": null
@@ -930,7 +930,7 @@
   "action_id": "ACT-002-MF-A01",
   "metric_id": "OP",
   "period_id": 202711,
-  "planned_effect": 0.54,
+  "planned_effect": 0.63,
   "actual_effect": null,
   "outlook_effect": 0.52,
   "excluded_factor_amount": null
@@ -939,7 +939,7 @@
   "action_id": "ACT-002-MF-A01",
   "metric_id": "GP",
   "period_id": 202712,
-  "planned_effect": 0.54,
+  "planned_effect": 0.63,
   "actual_effect": null,
   "outlook_effect": 0.52,
   "excluded_factor_amount": null
@@ -948,7 +948,7 @@
   "action_id": "ACT-002-MF-A01",
   "metric_id": "OP",
   "period_id": 202712,
-  "planned_effect": 0.54,
+  "planned_effect": 0.63,
   "actual_effect": null,
   "outlook_effect": 0.52,
   "excluded_factor_amount": null
@@ -957,7 +957,7 @@
   "action_id": "ACT-002-MF-A01",
   "metric_id": "GP",
   "period_id": 202801,
-  "planned_effect": 0.54,
+  "planned_effect": 0.63,
   "actual_effect": null,
   "outlook_effect": 0.52,
   "excluded_factor_amount": null
@@ -966,7 +966,7 @@
   "action_id": "ACT-002-MF-A01",
   "metric_id": "OP",
   "period_id": 202801,
-  "planned_effect": 0.54,
+  "planned_effect": 0.63,
   "actual_effect": null,
   "outlook_effect": 0.52,
   "excluded_factor_amount": null
@@ -975,7 +975,7 @@
   "action_id": "ACT-002-MF-A01",
   "metric_id": "GP",
   "period_id": 202802,
-  "planned_effect": 0.54,
+  "planned_effect": 0.63,
   "actual_effect": null,
   "outlook_effect": 0.52,
   "excluded_factor_amount": null
@@ -984,7 +984,7 @@
   "action_id": "ACT-002-MF-A01",
   "metric_id": "OP",
   "period_id": 202802,
-  "planned_effect": 0.54,
+  "planned_effect": 0.63,
   "actual_effect": null,
   "outlook_effect": 0.52,
   "excluded_factor_amount": null
@@ -993,7 +993,7 @@
   "action_id": "ACT-002-MF-A01",
   "metric_id": "GP",
   "period_id": 202803,
-  "planned_effect": 0.54,
+  "planned_effect": 0.63,
   "actual_effect": null,
   "outlook_effect": 0.52,
   "excluded_factor_amount": null
@@ -1002,7 +1002,7 @@
   "action_id": "ACT-002-MF-A01",
   "metric_id": "OP",
   "period_id": 202803,
-  "planned_effect": 0.54,
+  "planned_effect": 0.63,
   "actual_effect": null,
   "outlook_effect": 0.52,
   "excluded_factor_amount": null
@@ -1173,7 +1173,7 @@
   "action_id": "ACT-003-OS-A01",
   "metric_id": "REV",
   "period_id": 202705,
-  "planned_effect": 1.48,
+  "planned_effect": 0.28,
   "actual_effect": 0,
   "outlook_effect": null,
   "excluded_factor_amount": null
@@ -1182,7 +1182,7 @@
   "action_id": "ACT-003-OS-A01",
   "metric_id": "GP",
   "period_id": 202705,
-  "planned_effect": 0.37,
+  "planned_effect": 0.07,
   "actual_effect": 0,
   "outlook_effect": null,
   "excluded_factor_amount": null
@@ -1191,7 +1191,7 @@
   "action_id": "ACT-003-OS-A01",
   "metric_id": "OP",
   "period_id": 202705,
-  "planned_effect": 0.37,
+  "planned_effect": 0.07,
   "actual_effect": 0,
   "outlook_effect": null,
   "excluded_factor_amount": null
@@ -1200,7 +1200,7 @@
   "action_id": "ACT-003-OS-A01",
   "metric_id": "REV",
   "period_id": 202706,
-  "planned_effect": 1.48,
+  "planned_effect": 0.24,
   "actual_effect": 0.4,
   "outlook_effect": null,
   "excluded_factor_amount": null
@@ -1209,7 +1209,7 @@
   "action_id": "ACT-003-OS-A01",
   "metric_id": "GP",
   "period_id": 202706,
-  "planned_effect": 0.37,
+  "planned_effect": 0.06,
   "actual_effect": 0.1,
   "outlook_effect": null,
   "excluded_factor_amount": null
@@ -1218,7 +1218,7 @@
   "action_id": "ACT-003-OS-A01",
   "metric_id": "OP",
   "period_id": 202706,
-  "planned_effect": 0.37,
+  "planned_effect": 0.06,
   "actual_effect": 0.1,
   "outlook_effect": null,
   "excluded_factor_amount": null
@@ -1227,7 +1227,7 @@
   "action_id": "ACT-003-OS-A01",
   "metric_id": "REV",
   "period_id": 202707,
-  "planned_effect": 1.48,
+  "planned_effect": 1.72,
   "actual_effect": null,
   "outlook_effect": 1.32,
   "excluded_factor_amount": null
@@ -1236,7 +1236,7 @@
   "action_id": "ACT-003-OS-A01",
   "metric_id": "GP",
   "period_id": 202707,
-  "planned_effect": 0.37,
+  "planned_effect": 0.43,
   "actual_effect": null,
   "outlook_effect": 0.33,
   "excluded_factor_amount": null
@@ -1245,7 +1245,7 @@
   "action_id": "ACT-003-OS-A01",
   "metric_id": "OP",
   "period_id": 202707,
-  "planned_effect": 0.37,
+  "planned_effect": 0.43,
   "actual_effect": null,
   "outlook_effect": 0.33,
   "excluded_factor_amount": null
@@ -1254,7 +1254,7 @@
   "action_id": "ACT-003-OS-A01",
   "metric_id": "REV",
   "period_id": 202708,
-  "planned_effect": 1.48,
+  "planned_effect": 1.72,
   "actual_effect": null,
   "outlook_effect": 1.32,
   "excluded_factor_amount": null
@@ -1263,7 +1263,7 @@
   "action_id": "ACT-003-OS-A01",
   "metric_id": "GP",
   "period_id": 202708,
-  "planned_effect": 0.37,
+  "planned_effect": 0.43,
   "actual_effect": null,
   "outlook_effect": 0.33,
   "excluded_factor_amount": null
@@ -1272,7 +1272,7 @@
   "action_id": "ACT-003-OS-A01",
   "metric_id": "OP",
   "period_id": 202708,
-  "planned_effect": 0.37,
+  "planned_effect": 0.43,
   "actual_effect": null,
   "outlook_effect": 0.33,
   "excluded_factor_amount": null
@@ -1281,7 +1281,7 @@
   "action_id": "ACT-003-OS-A01",
   "metric_id": "REV",
   "period_id": 202709,
-  "planned_effect": 1.44,
+  "planned_effect": 1.72,
   "actual_effect": null,
   "outlook_effect": 1.28,
   "excluded_factor_amount": null
@@ -1290,7 +1290,7 @@
   "action_id": "ACT-003-OS-A01",
   "metric_id": "GP",
   "period_id": 202709,
-  "planned_effect": 0.36,
+  "planned_effect": 0.43,
   "actual_effect": null,
   "outlook_effect": 0.32,
   "excluded_factor_amount": null
@@ -1299,7 +1299,7 @@
   "action_id": "ACT-003-OS-A01",
   "metric_id": "OP",
   "period_id": 202709,
-  "planned_effect": 0.36,
+  "planned_effect": 0.43,
   "actual_effect": null,
   "outlook_effect": 0.32,
   "excluded_factor_amount": null
@@ -1308,7 +1308,7 @@
   "action_id": "ACT-003-OS-A01",
   "metric_id": "REV",
   "period_id": 202710,
-  "planned_effect": 1.44,
+  "planned_effect": 1.72,
   "actual_effect": null,
   "outlook_effect": 1.28,
   "excluded_factor_amount": null
@@ -1317,7 +1317,7 @@
   "action_id": "ACT-003-OS-A01",
   "metric_id": "GP",
   "period_id": 202710,
-  "planned_effect": 0.36,
+  "planned_effect": 0.43,
   "actual_effect": null,
   "outlook_effect": 0.32,
   "excluded_factor_amount": null
@@ -1326,7 +1326,7 @@
   "action_id": "ACT-003-OS-A01",
   "metric_id": "OP",
   "period_id": 202710,
-  "planned_effect": 0.36,
+  "planned_effect": 0.43,
   "actual_effect": null,
   "outlook_effect": 0.32,
   "excluded_factor_amount": null
@@ -1335,7 +1335,7 @@
   "action_id": "ACT-003-OS-A01",
   "metric_id": "REV",
   "period_id": 202711,
-  "planned_effect": 1.44,
+  "planned_effect": 1.72,
   "actual_effect": null,
   "outlook_effect": 1.28,
   "excluded_factor_amount": null
@@ -1344,7 +1344,7 @@
   "action_id": "ACT-003-OS-A01",
   "metric_id": "GP",
   "period_id": 202711,
-  "planned_effect": 0.36,
+  "planned_effect": 0.43,
   "actual_effect": null,
   "outlook_effect": 0.32,
   "excluded_factor_amount": null
@@ -1353,7 +1353,7 @@
   "action_id": "ACT-003-OS-A01",
   "metric_id": "OP",
   "period_id": 202711,
-  "planned_effect": 0.36,
+  "planned_effect": 0.43,
   "actual_effect": null,
   "outlook_effect": 0.32,
   "excluded_factor_amount": null
@@ -1362,7 +1362,7 @@
   "action_id": "ACT-003-OS-A01",
   "metric_id": "REV",
   "period_id": 202712,
-  "planned_effect": 1.44,
+  "planned_effect": 1.72,
   "actual_effect": null,
   "outlook_effect": 1.28,
   "excluded_factor_amount": null
@@ -1371,7 +1371,7 @@
   "action_id": "ACT-003-OS-A01",
   "metric_id": "GP",
   "period_id": 202712,
-  "planned_effect": 0.36,
+  "planned_effect": 0.43,
   "actual_effect": null,
   "outlook_effect": 0.32,
   "excluded_factor_amount": null
@@ -1380,7 +1380,7 @@
   "action_id": "ACT-003-OS-A01",
   "metric_id": "OP",
   "period_id": 202712,
-  "planned_effect": 0.36,
+  "planned_effect": 0.43,
   "actual_effect": null,
   "outlook_effect": 0.32,
   "excluded_factor_amount": null
@@ -1389,7 +1389,7 @@
   "action_id": "ACT-003-OS-A01",
   "metric_id": "REV",
   "period_id": 202801,
-  "planned_effect": 1.44,
+  "planned_effect": 1.72,
   "actual_effect": null,
   "outlook_effect": 1.28,
   "excluded_factor_amount": null
@@ -1398,7 +1398,7 @@
   "action_id": "ACT-003-OS-A01",
   "metric_id": "GP",
   "period_id": 202801,
-  "planned_effect": 0.36,
+  "planned_effect": 0.43,
   "actual_effect": null,
   "outlook_effect": 0.32,
   "excluded_factor_amount": null
@@ -1407,7 +1407,7 @@
   "action_id": "ACT-003-OS-A01",
   "metric_id": "OP",
   "period_id": 202801,
-  "planned_effect": 0.36,
+  "planned_effect": 0.43,
   "actual_effect": null,
   "outlook_effect": 0.32,
   "excluded_factor_amount": null
@@ -1416,7 +1416,7 @@
   "action_id": "ACT-003-OS-A01",
   "metric_id": "REV",
   "period_id": 202802,
-  "planned_effect": 1.44,
+  "planned_effect": 1.72,
   "actual_effect": null,
   "outlook_effect": 1.28,
   "excluded_factor_amount": null
@@ -1425,7 +1425,7 @@
   "action_id": "ACT-003-OS-A01",
   "metric_id": "GP",
   "period_id": 202802,
-  "planned_effect": 0.36,
+  "planned_effect": 0.43,
   "actual_effect": null,
   "outlook_effect": 0.32,
   "excluded_factor_amount": null
@@ -1434,7 +1434,7 @@
   "action_id": "ACT-003-OS-A01",
   "metric_id": "OP",
   "period_id": 202802,
-  "planned_effect": 0.36,
+  "planned_effect": 0.43,
   "actual_effect": null,
   "outlook_effect": 0.32,
   "excluded_factor_amount": null
@@ -1443,7 +1443,7 @@
   "action_id": "ACT-003-OS-A01",
   "metric_id": "REV",
   "period_id": 202803,
-  "planned_effect": 1.44,
+  "planned_effect": 1.72,
   "actual_effect": null,
   "outlook_effect": 1.28,
   "excluded_factor_amount": null
@@ -1452,7 +1452,7 @@
   "action_id": "ACT-003-OS-A01",
   "metric_id": "GP",
   "period_id": 202803,
-  "planned_effect": 0.36,
+  "planned_effect": 0.43,
   "actual_effect": null,
   "outlook_effect": 0.32,
   "excluded_factor_amount": null
@@ -1461,7 +1461,7 @@
   "action_id": "ACT-003-OS-A01",
   "metric_id": "OP",
   "period_id": 202803,
-  "planned_effect": 0.36,
+  "planned_effect": 0.43,
   "actual_effect": null,
   "outlook_effect": 0.32,
   "excluded_factor_amount": null
@@ -1524,7 +1524,7 @@
   "action_id": "ACT-005-AD-U01",
   "metric_id": "SGA",
   "period_id": 202705,
-  "planned_effect": -0.23,
+  "planned_effect": -0.19,
   "actual_effect": -0.1,
   "outlook_effect": null,
   "excluded_factor_amount": null
@@ -1533,7 +1533,7 @@
   "action_id": "ACT-005-AD-U01",
   "metric_id": "OP",
   "period_id": 202705,
-  "planned_effect": 0.23,
+  "planned_effect": 0.19,
   "actual_effect": 0.1,
   "outlook_effect": null,
   "excluded_factor_amount": null
@@ -1542,7 +1542,7 @@
   "action_id": "ACT-005-AD-U01",
   "metric_id": "SGA",
   "period_id": 202706,
-  "planned_effect": -0.23,
+  "planned_effect": -0.19,
   "actual_effect": -0.2,
   "outlook_effect": null,
   "excluded_factor_amount": null
@@ -1551,7 +1551,7 @@
   "action_id": "ACT-005-AD-U01",
   "metric_id": "OP",
   "period_id": 202706,
-  "planned_effect": 0.23,
+  "planned_effect": 0.19,
   "actual_effect": 0.2,
   "outlook_effect": null,
   "excluded_factor_amount": null
@@ -1560,7 +1560,7 @@
   "action_id": "ACT-005-AD-U01",
   "metric_id": "SGA",
   "period_id": 202707,
-  "planned_effect": -0.23,
+  "planned_effect": -0.24,
   "actual_effect": null,
   "outlook_effect": -0.14,
   "excluded_factor_amount": null
@@ -1569,7 +1569,7 @@
   "action_id": "ACT-005-AD-U01",
   "metric_id": "OP",
   "period_id": 202707,
-  "planned_effect": 0.23,
+  "planned_effect": 0.24,
   "actual_effect": null,
   "outlook_effect": 0.14,
   "excluded_factor_amount": null
@@ -1578,7 +1578,7 @@
   "action_id": "ACT-005-AD-U01",
   "metric_id": "SGA",
   "period_id": 202708,
-  "planned_effect": -0.23,
+  "planned_effect": -0.24,
   "actual_effect": null,
   "outlook_effect": -0.14,
   "excluded_factor_amount": null
@@ -1587,7 +1587,7 @@
   "action_id": "ACT-005-AD-U01",
   "metric_id": "OP",
   "period_id": 202708,
-  "planned_effect": 0.23,
+  "planned_effect": 0.24,
   "actual_effect": null,
   "outlook_effect": 0.14,
   "excluded_factor_amount": null
@@ -1596,7 +1596,7 @@
   "action_id": "ACT-005-AD-U01",
   "metric_id": "SGA",
   "period_id": 202709,
-  "planned_effect": -0.23,
+  "planned_effect": -0.24,
   "actual_effect": null,
   "outlook_effect": -0.14,
   "excluded_factor_amount": null
@@ -1605,7 +1605,7 @@
   "action_id": "ACT-005-AD-U01",
   "metric_id": "OP",
   "period_id": 202709,
-  "planned_effect": 0.23,
+  "planned_effect": 0.24,
   "actual_effect": null,
   "outlook_effect": 0.14,
   "excluded_factor_amount": null
@@ -1614,7 +1614,7 @@
   "action_id": "ACT-005-AD-U01",
   "metric_id": "SGA",
   "period_id": 202710,
-  "planned_effect": -0.23,
+  "planned_effect": -0.24,
   "actual_effect": null,
   "outlook_effect": -0.13,
   "excluded_factor_amount": null
@@ -1623,7 +1623,7 @@
   "action_id": "ACT-005-AD-U01",
   "metric_id": "OP",
   "period_id": 202710,
-  "planned_effect": 0.23,
+  "planned_effect": 0.24,
   "actual_effect": null,
   "outlook_effect": 0.13,
   "excluded_factor_amount": null
@@ -1632,7 +1632,7 @@
   "action_id": "ACT-005-AD-U01",
   "metric_id": "SGA",
   "period_id": 202711,
-  "planned_effect": -0.23,
+  "planned_effect": -0.24,
   "actual_effect": null,
   "outlook_effect": -0.13,
   "excluded_factor_amount": null
@@ -1641,7 +1641,7 @@
   "action_id": "ACT-005-AD-U01",
   "metric_id": "OP",
   "period_id": 202711,
-  "planned_effect": 0.23,
+  "planned_effect": 0.24,
   "actual_effect": null,
   "outlook_effect": 0.13,
   "excluded_factor_amount": null
@@ -1668,7 +1668,7 @@
   "action_id": "ACT-005-AD-U01",
   "metric_id": "SGA",
   "period_id": 202801,
-  "planned_effect": -0.22,
+  "planned_effect": -0.23,
   "actual_effect": null,
   "outlook_effect": -0.13,
   "excluded_factor_amount": null
@@ -1677,7 +1677,7 @@
   "action_id": "ACT-005-AD-U01",
   "metric_id": "OP",
   "period_id": 202801,
-  "planned_effect": 0.22,
+  "planned_effect": 0.23,
   "actual_effect": null,
   "outlook_effect": 0.13,
   "excluded_factor_amount": null
@@ -1686,7 +1686,7 @@
   "action_id": "ACT-005-AD-U01",
   "metric_id": "SGA",
   "period_id": 202802,
-  "planned_effect": -0.22,
+  "planned_effect": -0.23,
   "actual_effect": null,
   "outlook_effect": -0.13,
   "excluded_factor_amount": null
@@ -1695,7 +1695,7 @@
   "action_id": "ACT-005-AD-U01",
   "metric_id": "OP",
   "period_id": 202802,
-  "planned_effect": 0.22,
+  "planned_effect": 0.23,
   "actual_effect": null,
   "outlook_effect": 0.13,
   "excluded_factor_amount": null
@@ -1704,7 +1704,7 @@
   "action_id": "ACT-005-AD-U01",
   "metric_id": "SGA",
   "period_id": 202803,
-  "planned_effect": -0.22,
+  "planned_effect": -0.23,
   "actual_effect": null,
   "outlook_effect": -0.13,
   "excluded_factor_amount": null
@@ -1713,7 +1713,7 @@
   "action_id": "ACT-005-AD-U01",
   "metric_id": "OP",
   "period_id": 202803,
-  "planned_effect": 0.22,
+  "planned_effect": 0.23,
   "actual_effect": null,
   "outlook_effect": 0.13,
   "excluded_factor_amount": null
@@ -1884,7 +1884,7 @@
   "action_id": "ACT-007-MF-A01",
   "metric_id": "GP",
   "period_id": 202705,
-  "planned_effect": 0.41,
+  "planned_effect": 0.12,
   "actual_effect": 0,
   "outlook_effect": null,
   "excluded_factor_amount": null
@@ -1893,7 +1893,7 @@
   "action_id": "ACT-007-MF-A01",
   "metric_id": "OP",
   "period_id": 202705,
-  "planned_effect": 0.41,
+  "planned_effect": 0.12,
   "actual_effect": 0,
   "outlook_effect": null,
   "excluded_factor_amount": null
@@ -1902,7 +1902,7 @@
   "action_id": "ACT-007-MF-A01",
   "metric_id": "GP",
   "period_id": 202706,
-  "planned_effect": 0.41,
+  "planned_effect": 0.12,
   "actual_effect": 0,
   "outlook_effect": null,
   "excluded_factor_amount": null
@@ -1911,7 +1911,7 @@
   "action_id": "ACT-007-MF-A01",
   "metric_id": "OP",
   "period_id": 202706,
-  "planned_effect": 0.41,
+  "planned_effect": 0.12,
   "actual_effect": 0,
   "outlook_effect": null,
   "excluded_factor_amount": null
@@ -1920,7 +1920,7 @@
   "action_id": "ACT-007-MF-A01",
   "metric_id": "GP",
   "period_id": 202707,
-  "planned_effect": 0.41,
+  "planned_effect": 0.48,
   "actual_effect": null,
   "outlook_effect": 0.17,
   "excluded_factor_amount": null
@@ -1929,7 +1929,7 @@
   "action_id": "ACT-007-MF-A01",
   "metric_id": "OP",
   "period_id": 202707,
-  "planned_effect": 0.41,
+  "planned_effect": 0.48,
   "actual_effect": null,
   "outlook_effect": 0.17,
   "excluded_factor_amount": null
@@ -1938,7 +1938,7 @@
   "action_id": "ACT-007-MF-A01",
   "metric_id": "GP",
   "period_id": 202708,
-  "planned_effect": 0.41,
+  "planned_effect": 0.48,
   "actual_effect": null,
   "outlook_effect": 0.17,
   "excluded_factor_amount": null
@@ -1947,7 +1947,7 @@
   "action_id": "ACT-007-MF-A01",
   "metric_id": "OP",
   "period_id": 202708,
-  "planned_effect": 0.41,
+  "planned_effect": 0.48,
   "actual_effect": null,
   "outlook_effect": 0.17,
   "excluded_factor_amount": null
@@ -1956,7 +1956,7 @@
   "action_id": "ACT-007-MF-A01",
   "metric_id": "GP",
   "period_id": 202709,
-  "planned_effect": 0.41,
+  "planned_effect": 0.48,
   "actual_effect": null,
   "outlook_effect": 0.17,
   "excluded_factor_amount": null
@@ -1965,7 +1965,7 @@
   "action_id": "ACT-007-MF-A01",
   "metric_id": "OP",
   "period_id": 202709,
-  "planned_effect": 0.41,
+  "planned_effect": 0.48,
   "actual_effect": null,
   "outlook_effect": 0.17,
   "excluded_factor_amount": null
@@ -1974,7 +1974,7 @@
   "action_id": "ACT-007-MF-A01",
   "metric_id": "GP",
   "period_id": 202710,
-  "planned_effect": 0.41,
+  "planned_effect": 0.47,
   "actual_effect": null,
   "outlook_effect": 0.17,
   "excluded_factor_amount": null
@@ -1983,7 +1983,7 @@
   "action_id": "ACT-007-MF-A01",
   "metric_id": "OP",
   "period_id": 202710,
-  "planned_effect": 0.41,
+  "planned_effect": 0.47,
   "actual_effect": null,
   "outlook_effect": 0.17,
   "excluded_factor_amount": null
@@ -1992,7 +1992,7 @@
   "action_id": "ACT-007-MF-A01",
   "metric_id": "GP",
   "period_id": 202711,
-  "planned_effect": 0.41,
+  "planned_effect": 0.47,
   "actual_effect": null,
   "outlook_effect": 0.17,
   "excluded_factor_amount": null
@@ -2001,7 +2001,7 @@
   "action_id": "ACT-007-MF-A01",
   "metric_id": "OP",
   "period_id": 202711,
-  "planned_effect": 0.41,
+  "planned_effect": 0.47,
   "actual_effect": null,
   "outlook_effect": 0.17,
   "excluded_factor_amount": null
@@ -2010,7 +2010,7 @@
   "action_id": "ACT-007-MF-A01",
   "metric_id": "GP",
   "period_id": 202712,
-  "planned_effect": 0.41,
+  "planned_effect": 0.47,
   "actual_effect": null,
   "outlook_effect": 0.17,
   "excluded_factor_amount": null
@@ -2019,7 +2019,7 @@
   "action_id": "ACT-007-MF-A01",
   "metric_id": "OP",
   "period_id": 202712,
-  "planned_effect": 0.41,
+  "planned_effect": 0.47,
   "actual_effect": null,
   "outlook_effect": 0.17,
   "excluded_factor_amount": null
@@ -2028,7 +2028,7 @@
   "action_id": "ACT-007-MF-A01",
   "metric_id": "GP",
   "period_id": 202801,
-  "planned_effect": 0.41,
+  "planned_effect": 0.47,
   "actual_effect": null,
   "outlook_effect": 0.16,
   "excluded_factor_amount": null
@@ -2037,7 +2037,7 @@
   "action_id": "ACT-007-MF-A01",
   "metric_id": "OP",
   "period_id": 202801,
-  "planned_effect": 0.41,
+  "planned_effect": 0.47,
   "actual_effect": null,
   "outlook_effect": 0.16,
   "excluded_factor_amount": null
@@ -2046,7 +2046,7 @@
   "action_id": "ACT-007-MF-A01",
   "metric_id": "GP",
   "period_id": 202802,
-  "planned_effect": 0.41,
+  "planned_effect": 0.47,
   "actual_effect": null,
   "outlook_effect": 0.16,
   "excluded_factor_amount": null
@@ -2055,7 +2055,7 @@
   "action_id": "ACT-007-MF-A01",
   "metric_id": "OP",
   "period_id": 202802,
-  "planned_effect": 0.41,
+  "planned_effect": 0.47,
   "actual_effect": null,
   "outlook_effect": 0.16,
   "excluded_factor_amount": null
@@ -2064,7 +2064,7 @@
   "action_id": "ACT-007-MF-A01",
   "metric_id": "GP",
   "period_id": 202803,
-  "planned_effect": 0.4,
+  "planned_effect": 0.47,
   "actual_effect": null,
   "outlook_effect": 0.16,
   "excluded_factor_amount": null
@@ -2073,7 +2073,7 @@
   "action_id": "ACT-007-MF-A01",
   "metric_id": "OP",
   "period_id": 202803,
-  "planned_effect": 0.4,
+  "planned_effect": 0.47,
   "actual_effect": null,
   "outlook_effect": 0.16,
   "excluded_factor_amount": null

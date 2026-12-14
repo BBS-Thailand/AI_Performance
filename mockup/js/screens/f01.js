@@ -151,7 +151,7 @@
       const excl = M.actionExclusions(a.action_id).map((x) => x.factor_id);
       return `<tr class="main-row" data-action="${a.action_id}" title="${esc(t('open_in_a02'))}">
         <td><span class="id">${a.action_id}</span></td><td>${A.actionName(a)}</td>
-        <td class="num">${prog ? prog.progress_pct + '%' : '–'}</td>
+        <td class="num">${M.progressPct(a.action_id, state.periodId)}%</td>
         <td>${prog ? `<span class="tag ps-${prog.ai_status}">${esc(t('ps_' + prog.ai_status))}</span>` : ''}${a.execution_state === 'COMPLETED' && (!prog || prog.ai_status !== 'COMPLETED') ? ` <span class="tag">${esc(t('e_COMPLETED'))}</span>` : ''}</td>
         <td class="num">${fmtSigned(tot.planAnnual)} → <b>${outlook === null ? '–' : fmtSigned(outlook)}</b></td>
         <td class="num">${fmtSigned(tot.actualToDate)}</td>

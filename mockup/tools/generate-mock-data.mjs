@@ -300,26 +300,38 @@ const app_point_cause = CAUSES.map(([point_id, quantity_value, quantity_unit, im
 // kind: REV (revenue driven, GM 25%), COGS (cost), SGA. acct = account where effect lands.
 const ACTIONS = [
   { id: 'ACT-001-SL-A01', point: 'IS-001-SL', org: 'SL', origin: 'AI', kind: 'REV', acct: '4010', start: 202705, end: 202712, plan: 7, outlook: 6, realized: { 202705: 0, 202706: 0.4 },
-    decision: 'ADOPTED', exec: 'IN_PROGRESS', adopted: 202705, prog: { 202705: [5, 'ON_TRACK', 7], 202706: [20, 'ON_TRACK', 6] } },
+    decision: 'ADOPTED', exec: 'IN_PROGRESS', adopted: 202705, prog: { 202705: ['ON_TRACK', 7], 202706: ['ON_TRACK', 6] } },
   { id: 'ACT-001-SL-A02', point: 'IS-001-SL', org: 'SL', origin: 'AI', kind: 'REV', acct: '4010', start: 202708, end: 202803, plan: 5, decision: 'PROPOSED', exec: 'NOT_STARTED' },
   { id: 'ACT-001-SL-U01', point: 'IS-001-SL', org: 'SL', origin: 'USER', kind: 'REV', acct: '4010', start: 202707, end: 202709, plan: 2, decision: 'ON_HOLD', exec: 'NOT_STARTED', holdUntil: 202709 },
-  { id: 'ACT-001-OS-A01', point: 'IS-001-OS', org: 'OS', origin: 'AI', kind: 'REV', acct: '4010', start: 202705, end: 202803, plan: 3, outlook: 2.5, realized: { 202705: 0, 202706: 0.2 },
-    decision: 'ADOPTED', exec: 'IN_PROGRESS', adopted: 202705, prog: { 202705: [5, 'ON_TRACK', 3], 202706: [15, 'ON_TRACK', 2.5] } },
-  { id: 'ACT-002-MF-A01', point: 'IS-002-MF', org: 'MF', origin: 'AI', kind: 'COGS', acct: '5030', start: 202705, end: 202803, plan: 6, outlook: 5, realized: { 202705: 0, 202706: 0.3 },
-    decision: 'ADOPTED', exec: 'IN_PROGRESS', adopted: 202705, prog: { 202705: [10, 'ON_TRACK', 6], 202706: [25, 'ON_TRACK', 5] } },
+  { id: 'ACT-001-OS-A01', point: 'IS-001-OS', org: 'OS', origin: 'AI', kind: 'REV', acct: '4010', start: 202705, end: 202803, plan: 3, w: [1, 1, 4, 4, 4, 4, 4, 4, 4, 4, 4], outlook: 2.5, realized: { 202705: 0, 202706: 0.2 },
+    decision: 'ADOPTED', exec: 'IN_PROGRESS', adopted: 202705, prog: { 202705: ['ON_TRACK', 3], 202706: ['ON_TRACK', 2.5] } },
+  { id: 'ACT-002-MF-A01', point: 'IS-002-MF', org: 'MF', origin: 'AI', kind: 'COGS', acct: '5030', start: 202705, end: 202803, plan: 6, w: [1, 1, 4, 4, 4, 4, 4, 4, 4, 4, 4], outlook: 5, realized: { 202705: 0, 202706: 0.3 },
+    decision: 'ADOPTED', exec: 'IN_PROGRESS', adopted: 202705, prog: { 202705: ['ON_TRACK', 6], 202706: ['ON_TRACK', 5] } },
   { id: 'ACT-002-MF-A02', point: 'IS-002-MF', org: 'MF', origin: 'AI', kind: 'COGS', acct: '5030', start: 202707, end: 202803, plan: 3.5, decision: 'REJECTED', exec: 'NOT_STARTED' },
-  { id: 'ACT-003-OS-A01', point: 'IS-003-OS', org: 'OS', origin: 'AI', kind: 'REV', acct: '4010', start: 202705, end: 202803, plan: 4, outlook: 3, realized: { 202705: 0, 202706: 0.1 },
-    decision: 'ADOPTED', exec: 'IN_PROGRESS', adopted: 202705, prog: { 202705: [5, 'ON_TRACK', 4], 202706: [10, 'DELAYED', 3] } },
+  { id: 'ACT-003-OS-A01', point: 'IS-003-OS', org: 'OS', origin: 'AI', kind: 'REV', acct: '4010', start: 202705, end: 202803, plan: 4, w: [1, 1, 7, 7, 7, 7, 7, 7, 7, 7, 7], outlook: 3, realized: { 202705: 0, 202706: 0.1 },
+    decision: 'ADOPTED', exec: 'IN_PROGRESS', adopted: 202705, prog: { 202705: ['ON_TRACK', 4], 202706: ['DELAYED', 3] } },
   { id: 'ACT-004-SL-A01', point: 'IS-004-SL', org: 'SL', origin: 'AI', kind: 'SGA', acct: '6030', start: 202704, end: 202706, plan: 3, outlook: 2.5, realized: { 202704: 0.7, 202705: 0.9, 202706: 0.9 },
-    decision: 'ADOPTED', exec: 'COMPLETED', adopted: 202704, prog: { 202704: [30, 'ON_TRACK', 3], 202705: [65, 'EFFECTIVE', 2.8], 202706: [100, 'COMPLETED', 2.5] } },
-  { id: 'ACT-005-AD-U01', point: 'IS-005-AD', org: 'AD', origin: 'USER', kind: 'SGA', acct: '6040', start: 202705, end: 202803, plan: 2.5, outlook: 1.5, realized: { 202705: 0.1, 202706: 0.2 },
-    decision: 'ADOPTED', exec: 'IN_PROGRESS', adopted: 202705, prog: { 202705: [20, 'ON_TRACK', 2.5], 202706: [40, 'AT_RISK', 1.5] } },
+    decision: 'ADOPTED', exec: 'COMPLETED', adopted: 202704, prog: { 202704: ['ON_TRACK', 3], 202705: ['EFFECTIVE', 2.8], 202706: ['COMPLETED', 2.5] } },
+  { id: 'ACT-005-AD-U01', point: 'IS-005-AD', org: 'AD', origin: 'USER', kind: 'SGA', acct: '6040', start: 202705, end: 202803, plan: 2.5, w: [4, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5], outlook: 1.5, realized: { 202705: 0.1, 202706: 0.2 },
+    decision: 'ADOPTED', exec: 'IN_PROGRESS', adopted: 202705, prog: { 202705: ['ON_TRACK', 2.5], 202706: ['AT_RISK', 1.5] } },
   { id: 'ACT-006-OS-A01', point: 'IS-006-OS', org: 'OS', origin: 'AI', kind: 'REV', acct: '4010', start: 202707, end: 202712, plan: 2, decision: 'PROPOSED', exec: 'NOT_STARTED' },
-  { id: 'ACT-007-MF-A01', point: 'IS-007-MF', org: 'MF', origin: 'AI', kind: 'COGS', acct: '5040', start: 202705, end: 202803, plan: 4.5, outlook: 1.5, realized: { 202705: 0, 202706: 0 },
-    decision: 'ADOPTED', exec: 'IN_PROGRESS', adopted: 202705, prog: { 202705: [0, 'ON_TRACK', 4.5], 202706: [10, 'DELAYED', 1.5] } },
+  { id: 'ACT-007-MF-A01', point: 'IS-007-MF', org: 'MF', origin: 'AI', kind: 'COGS', acct: '5040', start: 202705, end: 202803, plan: 4.5, w: [1, 1, 4, 4, 4, 4, 4, 4, 4, 4, 4], outlook: 1.5, realized: { 202705: 0, 202706: 0 },
+    decision: 'ADOPTED', exec: 'IN_PROGRESS', adopted: 202705, prog: { 202705: ['ON_TRACK', 4.5], 202706: ['DELAYED', 1.5] } },
   { id: 'ACT-008-SL-A01', point: 'IS-008-SL', org: 'SL', origin: 'AI', kind: 'REV', acct: '4010', start: 202708, end: 202803, plan: 4, decision: 'PROPOSED', exec: 'NOT_STARTED' },
 ];
 const TARGETS = { REV: ['REV', 'GP', 'OP'], COGS: ['GP', 'OP'], SGA: ['SGA', 'OP'] };
+const PROG_PCT = {}; // `${actionId}-${periodId}` → calculated progress %
+const PROG_STATUS = {}; // `${actionId}-${periodId}` → status from the same rule as the app (M.actionStatus)
+/** Same rule as the app: measured actual to date ÷ planned effect to date (≥100% effective, ≥90% on track, ≥70% delayed). */
+function statusFromPace(a, p, actual, planToDate) {
+  if (a.exec === 'COMPLETED' && a.end <= p) return 'COMPLETED';
+  if (planToDate <= 0) return actual > 0 ? 'EFFECTIVE' : 'ON_TRACK';
+  const r = actual / planToDate;
+  if (r >= 1 && actual > 0) return 'EFFECTIVE';
+  if (r >= 0.9) return 'ON_TRACK';
+  if (r >= 0.7) return 'DELAYED';
+  return 'AT_RISK';
+}
 const toMetric = (kind, metric, opCents) => {
   if (metric === 'OP' || metric === 'GP') return opCents;
   if (metric === 'REV') return opCents * 4;          // GM 25%
@@ -337,7 +349,7 @@ for (const a of ACTIONS) {
   });
   TARGETS[a.kind].forEach((mt) => app_action_target_metric.push({ action_id: a.id, metric_id: mt }));
   const months = FY27.filter((p) => p >= a.start && p <= a.end);
-  const plan = allocate(c(a.plan), months.map(() => 1));
+  const plan = allocate(c(a.plan), a.w || months.map(() => 1)); // a.w: ramp-up weights per month of the term
   const adopted = a.decision === 'ADOPTED';
   const realizedC = Object.fromEntries(Object.entries(a.realized || {}).map(([p, v]) => [p, c(v)]));
   const realizedTotal = Object.values(realizedC).reduce((x, y) => x + y, 0);
@@ -354,8 +366,17 @@ for (const a of ACTIONS) {
       excluded_factor_amount: null,
     }));
   });
-  for (const [p, [pct, status, outlookTotal]] of Object.entries(a.prog || {})) {
-    app_action_progress.push({ action_id: a.id, period_id: Number(p), progress_pct: pct, ai_status: status, outlook_total_op: outlookTotal,
+  // Progress is calculated, never typed: measured actual OP effect to date ÷ planned OP effect for the whole Action term.
+  const opRows = app_action_effect_monthly.filter((e) => e.action_id === a.id && e.metric_id === 'OP');
+  const termPlan = opRows.reduce((s, e) => s + (e.planned_effect || 0), 0);
+  for (const [p, [, outlookTotal]] of Object.entries(a.prog || {})) {
+    const actualToDate = opRows.filter((e) => e.period_id <= Number(p)).reduce((s, e) => s + (e.actual_effect || 0), 0);
+    const pct = termPlan ? Math.max(0, Math.round((actualToDate / termPlan) * 100)) : 0;
+    const planToDate = opRows.filter((e) => e.period_id <= Number(p)).reduce((s, e) => s + (e.planned_effect || 0), 0);
+    const st = statusFromPace(a, Number(p), actualToDate, planToDate);
+    PROG_PCT[`${a.id}-${p}`] = pct;
+    PROG_STATUS[`${a.id}-${p}`] = st;
+    app_action_progress.push({ action_id: a.id, period_id: Number(p), progress_pct: pct, ai_status: st, outlook_total_op: outlookTotal,
       comment_id: `CM-ASSESS-${a.id}-${p}`, updated_by: null });
   }
 }
@@ -703,20 +724,20 @@ const ACT_TEXT = {
   'ACT-008-SL-A01': ['Offer the high-spec control module to Customers A and B', '顧客A・Bへ高仕様制御モジュールを提案', 'Use the Customer C installation as a reference and propose the high-spec control module (P04) to Customers A and B for their automation projects.', '顧客Cの導入事例を活用し、顧客A・Bの自動化案件に高仕様制御モジュール（P04）を提案する。'],
 };
 const ASSESS = {
-  'ACT-001-SL-A01-202706': { en: 'On track. June revenue from Customer B recovered JPY 1.6M above baseline (JPY 0.4M operating profit). Framework order for Q3 is under negotiation. Outlook lowered from 7.0 to 6.0 because the drive-module model change remains postponed. Next step: confirm Q3 framework volume by July 20.',
-    ja: '順調です。6月の顧客B売上はベースライン比1.6百万円回復（営業利益0.4百万円）。第3四半期の枠注文を交渉中です。駆動モジュールのモデルチェンジ延期が続くため、見込みを7.0から6.0に引き下げました。次のステップ：7月20日までに第3四半期の枠数量を確定。' },
-  'ACT-003-OS-A01-202706': { en: 'Delayed. Only one of the two distributor contracts in northern Vietnam is signed; first orders brought JPY 0.4M revenue in June (JPY 0.1M operating profit). Outlook reduced to JPY 3.0M. Next step: sign the second distributor in Q3. EV-002 exhibition effect is excluded from measurement.',
-    ja: '遅延しています。ベトナム北部の代理店契約は2社中1社のみ締結済みで、6月の初回受注は売上0.4百万円（営業利益0.1百万円）でした。見込みを3.0百万円に引き下げました。次のステップ：第3四半期に2社目と契約。EV-002（展示会）の効果は測定から除外しています。' },
-  'ACT-005-AD-U01-202706': { en: 'At risk. Landlord rejected the first proposal; savings so far come only from the May interim discount. Outlook lowered to JPY 1.5M. Next step: present market-rent evidence in the July meeting.',
-    ja: 'リスクあり。家主が初回提案を拒否し、現時点の削減は5月の暫定値引きのみです。見込みを1.5百万円に引き下げました。次のステップ：7月の協議で市場賃料の根拠を提示。' },
-  'ACT-007-MF-A01-202706': { en: 'Delayed. Line 2 equipment modification slipped to September because of parts lead time. No effect yet. Outlook reduced from 4.5 to 1.5. Alternative: apply the process parameters without equipment change from August (estimated +0.5M).',
-    ja: '遅延しています。部品の納期によりライン2の設備改造が9月にずれ込みました。効果はまだありません。見込みを4.5から1.5に引き下げました。代替案：設備改造なしで工程条件のみを8月から適用（推定+0.5百万円）。' },
-  'ACT-004-SL-A01-202706': { en: 'Completed. Realized JPY 2.5M against a plan of 3.0M. Express freight requests fell by 35%; fuel surcharge increase (not controllable) explains the remaining gap.',
-    ja: '完了しました。計画3.0百万円に対し2.5百万円を実現。特急便依頼は35%減少し、残りの差は燃料サーチャージ上昇（管理不能）によるものです。' },
-  'ACT-002-MF-A01-202706': { en: 'On track. Supplier qualification finished in May; the first local deliveries in June saved JPY 0.3M. Outlook JPY 5.0M after excluding the EV-001 FX effect.',
-    ja: '順調です。5月にサプライヤー認定が完了し、6月の初回現地納入で0.3百万円を削減しました。EV-001（為替）の影響を除外した見込みは5.0百万円です。' },
-  'ACT-001-OS-A01-202706': { en: 'On track. Sample approval received; first order JPY 0.8M revenue in June. Outlook 2.5M because the plant ramp-up is two months late.',
-    ja: '順調です。サンプル承認を取得し、6月に初回受注（売上0.8百万円）。工場立上げが2か月遅れているため見込みは2.5百万円です。' },
+  'ACT-001-SL-A01-202706': { en: 'June revenue from Customer B recovered JPY 1.6M above baseline (JPY 0.4M operating profit). Framework order for Q3 is under negotiation. Outlook lowered from 7.0 to 6.0 because the drive-module model change remains postponed. Next step: confirm Q3 framework volume by July 20.',
+    ja: '6月の顧客B売上はベースライン比1.6百万円回復（営業利益0.4百万円）。第3四半期の枠注文を交渉中です。駆動モジュールのモデルチェンジ延期が続くため、見込みを7.0から6.0に引き下げました。次のステップ：7月20日までに第3四半期の枠数量を確定。' },
+  'ACT-003-OS-A01-202706': { en: 'Only one of the two distributor contracts in northern Vietnam is signed; first orders brought JPY 0.4M revenue in June (JPY 0.1M operating profit). Outlook reduced to JPY 3.0M. Next step: sign the second distributor in Q3. EV-002 exhibition effect is excluded from measurement.',
+    ja: 'ベトナム北部の代理店契約は2社中1社のみ締結済みで、6月の初回受注は売上0.4百万円（営業利益0.1百万円）でした。見込みを3.0百万円に引き下げました。次のステップ：第3四半期に2社目と契約。EV-002（展示会）の効果は測定から除外しています。' },
+  'ACT-005-AD-U01-202706': { en: 'Landlord rejected the first proposal; savings so far come only from the May interim discount. Outlook lowered to JPY 1.5M. Next step: present market-rent evidence in the July meeting.',
+    ja: '家主が初回提案を拒否し、現時点の削減は5月の暫定値引きのみです。見込みを1.5百万円に引き下げました。次のステップ：7月の協議で市場賃料の根拠を提示。' },
+  'ACT-007-MF-A01-202706': { en: 'Line 2 equipment modification slipped to September because of parts lead time. No effect yet. Outlook reduced from 4.5 to 1.5. Alternative: apply the process parameters without equipment change from August (estimated +0.5M).',
+    ja: '部品の納期によりライン2の設備改造が9月にずれ込みました。効果はまだありません。見込みを4.5から1.5に引き下げました。代替案：設備改造なしで工程条件のみを8月から適用（推定+0.5百万円）。' },
+  'ACT-004-SL-A01-202706': { en: 'Realized JPY 2.5M against a plan of 3.0M. Express freight requests fell by 35%; fuel surcharge increase (not controllable) explains the remaining gap.',
+    ja: '計画3.0百万円に対し2.5百万円を実現。特急便依頼は35%減少し、残りの差は燃料サーチャージ上昇（管理不能）によるものです。' },
+  'ACT-002-MF-A01-202706': { en: 'Supplier qualification finished in May; the first local deliveries in June saved JPY 0.3M. Outlook JPY 5.0M after excluding the EV-001 FX effect.',
+    ja: '5月にサプライヤー認定が完了し、6月の初回現地納入で0.3百万円を削減しました。EV-001（為替）の影響を除外した見込みは5.0百万円です。' },
+  'ACT-001-OS-A01-202706': { en: 'Sample approval received; first order JPY 0.8M revenue in June. Outlook 2.5M because the plant ramp-up is two months late.',
+    ja: 'サンプル承認を取得し、6月に初回受注（売上0.8百万円）。工場立上げが2か月遅れているため見込みは2.5百万円です。' },
 };
 for (const [id, [nEn, nJa, dEn, dJa]] of Object.entries(ACT_TEXT)) {
   const a = ACTIONS.find((x) => x.id === id);
@@ -726,10 +747,10 @@ for (const [id, [nEn, nJa, dEn, dJa]] of Object.entries(ACT_TEXT)) {
   comment(`CM-AEXPL-${id}`, 'ACTION_EXPLANATION', 'action', id, 202706, a.org, id === 'ACT-002-MF-A02'
     ? { en: 'Not measurable with available data: Treasury FX contract data is not imported to Fabric. Saving is blocked. Suggestion: import Treasury contract data or redefine the Action as a local purchase-price negotiation.',
         ja: '現在のデータでは測定できません。財務部の為替予約データがFabricに取り込まれていないため、保存はブロックされます。提案：財務部の契約データを取り込むか、現地購買価格交渉としてアクションを再定義してください。' }
-    : { en: `Measured ${meas[0].toLowerCase()}ly from ${meas[1]}. Baseline: ${meas[3]}. Formula: ${meas[4]}. Planned FY effect on operating profit: JPY ${a.plan}M, allocated evenly from ${a.start} to ${a.end}.`,
-        ja: `${meas[1]} から${meas[0] === 'DIRECT' ? '直接' : '代替指標で'}測定します。ベースライン：${meas[3]}。計算式：${meas[4]}。営業利益への年度計画効果は${a.plan}百万円（${a.start}〜${a.end}に均等配分）。` });
-  for (const [p, [pct, status]] of Object.entries(a.prog || {})) {
-    const t = ASSESS[`${id}-${p}`] || ASSESS_DEFAULT(status, pct);
+    : { en: `Measured ${meas[0].toLowerCase()}ly from ${meas[1]}. Baseline: ${meas[3]}. Formula: ${meas[4]}. Planned FY effect on operating profit: JPY ${a.plan}M, ${a.w ? 'ramping up' : 'allocated evenly'} from ${a.start} to ${a.end}.`,
+        ja: `${meas[1]} から${meas[0] === 'DIRECT' ? '直接' : '代替指標で'}測定します。ベースライン：${meas[3]}。計算式：${meas[4]}。営業利益への年度計画効果は${a.plan}百万円（${a.start}〜${a.end}に${a.w ? '立ち上がりを考慮して' : '均等'}配分）。` });
+  for (const p of Object.keys(a.prog || {})) {
+    const t = ASSESS[`${id}-${p}`] || ASSESS_DEFAULT(PROG_STATUS[`${id}-${p}`], PROG_PCT[`${id}-${p}`]);
     comment(`CM-ASSESS-${id}-${p}`, 'ACTION_ASSESSMENT', 'action', id, Number(p), a.org, t);
   }
 }

@@ -255,10 +255,10 @@
   }
 
   /* ========================================================= modal & toast */
-  function openModal(html, { small = false, onMount } = {}) {
+  function openModal(html, { small = false, cls = '', onMount } = {}) {
     const wrap = document.createElement('div');
     wrap.className = 'modal-backdrop';
-    wrap.innerHTML = `<div class="modal ${small ? 'small' : ''}" role="dialog" aria-modal="true">${html}</div>`;
+    wrap.innerHTML = `<div class="modal ${small ? 'small' : ''} ${cls}" role="dialog" aria-modal="true">${html}</div>`;
     document.body.appendChild(wrap);
     const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey); };
     const onKey = (e) => { if (e.key === 'Escape') close(); };
@@ -332,38 +332,6 @@
     }
     rebuild();
     return true;
-  }
-
-  /**
-   * Progress update by the owning organization (A-03). Writes the progress row for the latest closed month,
-   * reforecasts the open-month outlook for every target Metric (simulated AI rule in M.reforecast) and logs
-   * the change. F-01 reads the new outlook immediately; confirmed Forecast versions stay unchanged.
-   */
-  function updateProgress(actionId, pct, note) {
-    const a = M.action(actionId);
-    const pid = M.latestClosed();
-    if (!canEditOrg(a.owner_org_id)) { toast(t('progress_no_perm'), true); return null; }
-    if (state.periodId !== pid) { toast(t('progress_locked', { month: periodLabel(pid) }), true); return null; }
-    const rf = M.reforecast(actionId, pid, pct);
-    db.app_action_effect_monthly.filter((e) => e.action_id === actionId && e.period_id > pid).forEach((e) => {
-      if (rf.scale !== null) e.outlook_effect = M.r2((e.outlook_effect ?? 0) * rf.scale);
-      else e.outlook_effect = M.r2((e.planned_effect || 0) * rf.planScale);
-    });
-    const old = db.app_action_progress.find((p) => p.action_id === actionId && p.period_id === pid);
-    const row = { action_id: actionId, period_id: pid, progress_pct: pct, ai_status: rf.status, outlook_total_op: M.r2(rf.outlookNew),
-      comment_id: old ? old.comment_id : null, assessment_stale: true, updated_by: state.userId, updated_at: nowIso() };
-    if (old) Object.assign(old, row); else db.app_action_progress.push(row);
-    if (pct >= 100 && a.end_period_id <= pid) a.execution_state = 'COMPLETED';
-    else if (pct > 0 && a.execution_state === 'NOT_STARTED') a.execution_state = 'IN_PROGRESS';
-    audit(actionId, 'PROGRESS_UPDATE', `${rf.oldPct}% → ${pct}% · outlook OP ${rf.outlookOld} → ${row.outlook_total_op} · ${rf.status}${note ? ' · ' + note : ''}`);
-    // The note is always in the change history; it is also posted to the Action chat when one exists (chats are started by users).
-    const th = note && db.app_chat_thread.find((x) => x.action_id === actionId);
-    if (th) {
-      db.app_chat_message.push({ message_id: `MS-L${db.app_chat_message.length + 1}`, thread_id: th.thread_id, author_id: state.userId, message_type: 'MESSAGE',
-        body: `[${t('update_progress')}: ${rf.oldPct}% → ${pct}%] ${note}`, mentions: '', email_notified: false, due_date: null, sent_at: nowIso(), language_code: state.lang });
-    }
-    rebuild();
-    return rf;
   }
 
   /* ================================================================ shell */
@@ -460,7 +428,7 @@
   const App = {
     db, state, get M() { return M; }, set M(v) { M = v; }, t, esc, $, $$, fmt, fmtSigned, tone, periodLabel, monthLabel, orgName, userName, user, metricName,
     aiText, aiPlain, actionName, actionNamePlain, actionDesc, pointTitle, selectablePeriods, userOrgs, canDecide, canConfirm, canEditOrg, ytdLabel,
-    Chart, SERIES, openModal, toast, decide, rebuild, audit, go, render, SCREENS, SCREEN_ID, nowIso, actionColor, updateProgress,
+    Chart, SERIES, openModal, toast, decide, rebuild, audit, go, render, SCREENS, SCREEN_ID, nowIso, actionColor,
     /** Metric selection shared by the A-03 / A-04 tabs (README §10: kept when switching). */
     boardUi: { metrics: ['OP'], metric: 'OP', range: 'HIST', status: '' },
     start() {
