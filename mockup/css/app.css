@@ -338,20 +338,18 @@ td.prog .mini i { display: block; height: 3px; background: #1d5ea8; border-radiu
 .prog-big b { font-size: 26px; line-height: 1.1; }
 .prog-big .mini { flex-basis: 100%; height: 6px; background: var(--border); border-radius: 3px; }
 .prog-big .mini i { display: block; height: 6px; background: #1d5ea8; border-radius: 3px; }
-.prog-formula { background: var(--accent-soft); border-radius: 6px; padding: 6px 10px; font-size: 13px; line-height: 1.5; margin-top: 8px; }
-.modal.pc-modal { width: min(820px, 100%); }
+.prog-formula { background: var(--accent-soft); border-radius: 6px; padding: 6px 10px; font-size: 13px; line-height: 1.5; }
+.modal.pc-modal { width: min(860px, 100%); }
 .pc-modal header { flex-wrap: wrap; row-gap: 2px; }
 .pc-modal header .muted { order: 3; flex-basis: 100%; }
-.pc-modal .body.pc { padding: 12px 18px; display: flex; flex-direction: column; gap: 10px; }
-.pc-top { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
-.pc-kv { grid-template-columns: 140px 1fr; align-self: center; }
-.pc-months th { font-weight: 600; color: var(--muted); white-space: nowrap; }
-.pc-months td, .pc-months th { padding: 3px 6px; }
-.pc-h { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: -4px; }
-.pc-kv, .pc-src { margin: 0; }
-.pc-src { grid-template-columns: 110px 1fr 110px 1fr; font-size: 12px; }
-.pc-modal footer .hint { font-size: 11.5px; max-width: 460px; }
-@media (max-width: 700px) { .pc-top { grid-template-columns: 1fr; } .pc-src { grid-template-columns: 110px 1fr; } }
+.pc-modal .body.pc { padding: 12px 18px; display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.pc-left { display: flex; flex-direction: column; gap: 10px; }
+.pc-kv, .pc-src { margin: 0; grid-template-columns: 150px 1fr; font-size: 12.5px; gap: 4px 10px; }
+.pc-h { font-size: 12px; font-weight: 600; color: var(--muted); border-top: 1px solid var(--border); padding-top: 8px; }
+.pc-months th, .pc-months td { padding: 3px 8px; }
+.pc-months th { white-space: nowrap; }
+.pc-modal footer .hint { font-size: 11.5px; max-width: 480px; }
+@media (max-width: 760px) { .pc-modal .body.pc { grid-template-columns: 1fr; } }
 .grid-table.compact td, .grid-table.compact th { padding: 3px 8px; font-size: 12px; }
 .chat-ind { border: 1px solid var(--border); background: var(--surface); border-radius: 10px; padding: 0 6px; cursor: pointer; font-size: 11px; color: var(--muted); }
 .chat-ind.unread b { color: #fff; background: var(--bad); border-radius: 8px; padding: 0 5px; margin-left: 3px; font-weight: 600; }
