@@ -541,6 +541,8 @@ def to_rows(df, ddl):
                 row.append(float(v))
             elif typ == "BOOLEAN":
                 row.append(bool(v))
+            elif typ == "TIMESTAMP":
+                row.append(pd.Timestamp(v).to_pydatetime())   # Spark does not accept pandas Timestamp
             elif typ == "STRING":
                 row.append(str(v))
             else:

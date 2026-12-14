@@ -116,8 +116,8 @@ def check(result):
             errs.append(f"continues_point_id {x['continues_point_id']} is not a prior Insight.")
     return errs
 
-run_id = f"RUN-{AS_OF_PERIOD}-{datetime.datetime.utcnow():%Y%m%d%H%M%S}"
-started = datetime.datetime.utcnow()
+run_id = f"RUN-{AS_OF_PERIOD}-{datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None):%Y%m%d%H%M%S}"
+started = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
 if DRY_RUN:
     print("DRY_RUN: no AI call. Set DRY_RUN = False to run the analysis.")
     result, problems, usage, rounds = None, ["dry run"], {"input_tokens": 0, "output_tokens": 0, "calls": 0}, 0
@@ -184,7 +184,7 @@ load_ids = t["fact_financial"][(t["fact_financial"].period_id == AS_OF_PERIOD) &
 run_row = pd.DataFrame([{
     "run_id": run_id, "run_type": "MONTHLY_ANALYSIS", "as_of_period_id": AS_OF_PERIOD, "model_name": MODEL, "prompt_version": PROMPT_VERSION,
     "source_load_id": load_ids.iloc[0] if len(load_ids) else None, "status": "SUCCEEDED" if ok else ("DRY_RUN" if DRY_RUN else "FAILED"),
-    "started_at": started, "finished_at": datetime.datetime.utcnow(), "input_tokens": usage["input_tokens"], "output_tokens": usage["output_tokens"],
+    "started_at": started, "finished_at": datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None), "input_tokens": usage["input_tokens"], "output_tokens": usage["output_tokens"],
     "api_calls": usage["calls"], "rounds": rounds, "insights": len(result.get("insights") or []) if result else 0,
     "problems": "\\n".join(problems) if problems else None}])
 write("ai_run", run_row)
