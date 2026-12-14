@@ -340,6 +340,7 @@ td.prog .mini i { display: block; height: 3px; background: #1d5ea8; border-radiu
 .prog-big .mini i { display: block; height: 6px; background: #1d5ea8; border-radius: 3px; }
 .prog-formula { background: var(--accent-soft); border-radius: 6px; padding: 6px 10px; font-size: 13px; line-height: 1.5; }
 .modal.pc-modal { width: min(860px, 100%); }
+.modal-backdrop .modal.pc-modal { margin: auto 0; } /* centred vertically; still scrolls from the top on short screens */
 .pc-modal header { flex-wrap: wrap; row-gap: 2px; }
 .pc-modal header .muted { order: 3; flex-basis: 100%; }
 .pc-modal .body.pc { padding: 12px 18px; display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 18px; align-items: start; }
