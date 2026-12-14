@@ -4,7 +4,7 @@ import pandas as pd
 
 METRICS = ["REV", "GP", "SGA", "OP"]
 FILTER_KEYS = ["org_id", "account_id", "customer_id", "product_id"]
-PROMPT_VERSION = "monthly-v1"
+PROMPT_VERSION = "monthly-v2"
 
 
 def r2(x):
@@ -225,7 +225,7 @@ SUBMIT_TOOL = {
                                "properties": {k: {"type": "array", "items": {"type": "string"}} for k in FILTER_KEYS}},
                     "gap_dimension": {"enum": ["CUSTOMER", "PRODUCT", "ACCOUNT"]},
                     "indicator_metric_id": {"enum": ["REV", "GP", "SGA"]},
-                    "one_off": {"type": "boolean", "description": "true only if the gap will not repeat in later months"},
+                    "one_off": {"type": "boolean", "description": "true for timing effects (delayed or pulled-forward orders/shipments) and single events: the gap will not repeat every month"},
                     "causes": {"type": "array", "items": {
                         "type": "object", "required": ["org_id", "filter", "text"],
                         "properties": {
@@ -253,7 +253,8 @@ How to work:
 3. Keep only Insights whose annualised OP impact (YTD OP variance / {per['months']} x 12; one-off: YTD) is at least {threshold} in absolute value. At most {max_insights} Insights, largest first. The rest stays as "Other".
 4. For each Insight give causes per department (org_id = a department that has part of the gap). Use evidence (quantities, prices, currencies, FX, yields, expense categories versus prior year) and the company documents (budget assumptions such as volumes, material prices and FX rates; action plans). Say what the data shows; anything the data cannot prove is written as a likely cause. When you quote a document figure, name the file and sheet or slide.
 5. Write a summary for the company (org_id CO) and for each department in totals: the YTD OP position against budget, the main Insights and what management should look at. 60-110 words each.
-6. If prior_insights exist and a gap continues, set continues_point_id to its ID.
+6. one_off: set true when the gap will not repeat every month: a timing effect (orders or shipments delayed or pulled forward, a late launch) or a single event. Its annual impact then stays at the YTD amount instead of being extrapolated. If your cause text says the gap is a delay or a timing effect, one_off must be true.
+7. If prior_insights exist and a gap continues, set continues_point_id to its ID.
 
 Writing rules: plain business English for managers; amounts in JPY millions written like "JPY 12.3M" or "-12.3M"; only quote figures that appear in the data or documents given to you (rounded to one decimal at most); no markdown. Titles describe the gap without figures, e.g. "Volume decline at Customer B (Japan and Thailand)".
 

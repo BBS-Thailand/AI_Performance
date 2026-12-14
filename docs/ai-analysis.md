@@ -27,7 +27,7 @@ doc_content (company documents from SharePoint) ──┤
 |---|---|
 | Basis | YTD actual vs budget of the fiscal year of `AS_OF_PERIOD` |
 | Figures | Calculated by code from each Insight's filter: `impact_ytd`, `impact_month` per Metric |
-| Annual OP impact | YTD OP ÷ months elapsed × 12; one-off Insights: YTD |
+| Annual OP impact | YTD OP ÷ months elapsed × 12; one-off Insights (timing effects such as delayed orders, single events): YTD |
 | Threshold | annual OP impact ≥ `ANNUAL_OP_THRESHOLD` (5M); at most `MAX_INSIGHTS` (8); the rest is "Other" (calculated by the app) |
 | Overlap | Two Insights may not cover the same fact rows |
 | Departments | Each company Insight `IS-00n` is split into `IS-00n-<org>` per department with a non-zero share; departments add up to the company |
