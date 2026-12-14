@@ -487,8 +487,8 @@ def run_ai(client, model, system, pack, docs, check, max_rounds=3, max_tokens=16
     usage = {"input_tokens": 0, "output_tokens": 0, "calls": 0}
     result, errs = None, ["no answer"]
     for rnd in range(1, max_rounds + 1):
-        resp = client.messages.create(model=model, max_tokens=max_tokens, system=system, tools=[SUBMIT_TOOL],
-                                      tool_choice={"type": "tool", "name": "submit_analysis"}, messages=msgs)
+        # tool_choice stays "auto": some models (e.g. Opus 5.5) reject a forced tool; the prompt asks for the call instead.
+        resp = client.messages.create(model=model, max_tokens=max_tokens, system=system, tools=[SUBMIT_TOOL], messages=msgs)
         usage["calls"] += 1
         usage["input_tokens"] += resp.usage.input_tokens
         usage["output_tokens"] += resp.usage.output_tokens
@@ -496,7 +496,11 @@ def run_ai(client, model, system, pack, docs, check, max_rounds=3, max_tokens=16
             raise RuntimeError("The answer was cut off (max_tokens). Raise MAX_TOKENS or lower MAX_INSIGHTS.")
         use = next((b for b in resp.content if b.type == "tool_use" and b.name == "submit_analysis"), None)
         if use is None:
-            raise RuntimeError("Claude did not call submit_analysis.")
+            log(f"round {rnd}: no submit_analysis call; asking again")
+            errs = ["Claude answered without calling submit_analysis."]
+            msgs += [{"role": "assistant", "content": resp.content},
+                     {"role": "user", "content": "Do not answer in text. Call the submit_analysis tool now with the complete result."}]
+            continue
         result = use.input
         errs = check(result)
         log(f"round {rnd}: {len(result.get('insights') or [])} Insights, {len(errs)} problem(s)")
