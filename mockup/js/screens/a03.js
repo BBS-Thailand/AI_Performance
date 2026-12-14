@@ -141,45 +141,47 @@
     const meas = M.actionMeasurement(actionId);
     const excl = M.actionExclusions(actionId);
     const exclIds = [...new Set(excl.map((x) => x.factor_id))];
-    const term = `${A.periodLabel(a.start_period_id)} – ${A.periodLabel(a.end_period_id)}`;
     const row = (k, v) => `<dt>${k}</dt><dd>${v}</dd>`;
-    const months = c.months.map((r) => `<tr class="${r.closed ? '' : 'faint'}"><td>${esc(A.monthLabel(r.period_id))}</td>
-        <td class="num">${fmt(r.plan, 2)}</td><td class="num">${r.closed ? (r.actual === null ? '<span class="faint">—</span>' : fmt(r.actual, 2)) : `<span class="faint">${esc(t('prog_calc_open_month'))}</span>`}</td></tr>`).join('');
     const status = prog ? `<span class="tag ps-${prog.ai_status}">${esc(t('ps_' + prog.ai_status))}</span>` : `<span class="tag">${esc(t('e_' + a.execution_state))}</span>`;
+    // Months across (one column per month of the term) so the whole explanation fits without scrolling.
+    const head = c.months.map((r) => `<th class="num">${esc(A.monthLabel(r.period_id))}</th>`).join('');
+    const planCells = c.months.map((r) => `<td class="num ${r.closed ? '' : 'faint'}">${fmt(r.plan, 2)}</td>`).join('');
+    const actCells = c.months.map((r) => `<td class="num">${r.closed && r.actual !== null ? fmt(r.actual, 2) : '<span class="faint">–</span>'}</td>`).join('');
     const source = meas ? [
       row(esc(t('prog_calc_mode')), esc(meas.measurement_mode === 'PROXY' ? t('prog_calc_mode_PROXY') : t('prog_calc_mode_DIRECT'))),
-      row(esc(t('prog_calc_tables')), `<code>${esc(meas.source_tables || '–')}</code>${meas.source_filter ? `<div class="small muted">${esc(meas.source_filter)}</div>` : ''}`),
+      row(esc(t('prog_calc_tables')), `<code>${esc(meas.source_tables || '–')}</code>${meas.source_filter ? ` <span class="small muted">${esc(meas.source_filter)}</span>` : ''}`),
       row(esc(t('prog_calc_baseline')), esc(meas.baseline_method || '–')),
       row(esc(t('prog_calc_formula')), esc(meas.formula || '–')),
       meas.proxy_indicator ? row(esc(t('prog_calc_proxy')), `${esc(meas.proxy_indicator)}${meas.proxy_reliability ? ` · ${esc(meas.proxy_reliability)}` : ''}`) : '',
-      row(esc(t('col_factors')), exclIds.length ? exclIds.map((x) => `<span class="tag warn">${esc(t('factor_excluded', { id: x }))}</span>`).join(' ') : '<span class="faint">—</span>'),
+      exclIds.length ? row(esc(t('col_factors')), exclIds.map((x) => `<span class="tag warn">${esc(t('factor_excluded', { id: x }))}</span>`).join(' ')) : '',
     ].join('') : row(esc(t('prog_calc_tables')), `<span class="muted">${esc(t('prog_calc_no_meas'))}</span>`);
     A.openModal(`
-      <header><h3>${esc(t('prog_calc_title'))} · <span class="id">${a.action_id}</span></h3><button class="btn ghost x" data-close>×</button></header>
-      <div class="body">
-        <p class="muted" style="margin-top:0">${A.actionName(a)} · ${esc(A.orgName(a.owner_org_id))} · ${esc(t('prog_calc_asof', { m: A.periodLabel(state.periodId) }))}</p>
-        <div class="prog-big"><b>${c.pct}%</b> <span class="tag ai">${esc(t('prog_calc_auto'))}</span>
-          <div class="mini"><i style="width:${Math.min(100, c.pct)}%"></i></div></div>
-        <h4 style="margin:14px 0 6px">① ${esc(t('prog_calc_formula_h'))}</h4>
-        <div class="prog-formula">${esc(t('prog_calc_formula_txt'))}<br>
-          <b>${fmt(c.actualToDate, 2)}</b> ÷ <b>${fmt(c.planTerm, 2)}</b> = <b>${c.pct}%</b> <span class="muted small">(${esc(t('OP'))}, ${esc(t('jpy_m'))})</span></div>
-        <h4 style="margin:14px 0 6px">② ${esc(t('prog_calc_months_h', { term }))}</h4>
-        <div class="table-wrap"><table class="grid-table compact">
-          <thead><tr><th>${esc(t('prog_calc_month'))}</th><th class="num">${esc(t('plan_lbl'))}</th><th class="num">${esc(t('prog_calc_actual'))}</th></tr></thead>
-          <tbody>${months}<tr class="total-row"><td>${esc(t('units_total'))}</td><td class="num">${fmt(c.planTerm, 2)}</td><td class="num">${fmt(c.actualToDate, 2)}</td></tr></tbody>
+      <header><h3>${esc(t('prog_calc_title'))} · <span class="id">${a.action_id}</span></h3>
+        <span class="muted small">${A.actionName(a)} · ${esc(A.orgName(a.owner_org_id))} · ${esc(t('prog_calc_asof', { m: A.periodLabel(state.periodId) }))}</span>
+        <button class="btn ghost x" data-close>×</button></header>
+      <div class="body pc">
+        <div class="pc-top">
+          <div class="pc-res">
+            <div class="prog-big"><b>${c.pct}%</b> <span class="tag ai">${esc(t('prog_calc_auto'))}</span><div class="mini"><i style="width:${Math.min(100, c.pct)}%"></i></div></div>
+            <div class="prog-formula"><b>${fmt(c.actualToDate, 2)}</b> ÷ <b>${fmt(c.planTerm, 2)}</b> = <b>${c.pct}%</b>
+              <div class="small muted">${esc(t('prog_calc_formula_txt'))} (${esc(t('OP'))}, ${esc(t('jpy_m'))})</div></div>
+          </div>
+          <dl class="kv pc-kv">${[
+            row(esc(t('prog_calc_elapsed')), `${c.monthsElapsed} / ${c.monthsTotal} ${esc(t('prog_calc_months_unit'))} = ${c.expected}%`),
+            row(esc(t('prog_calc_pace')), c.paceToDate === null ? '–' : `${fmt(c.actualToDate, 2)} ÷ ${fmt(c.planToDate, 2)} = <b>${c.paceToDate}%</b>`),
+            row(esc(t('col_judgment')), status),
+          ].join('')}</dl>
+        </div>
+        <div class="table-wrap"><table class="grid-table compact pc-months">
+          <thead><tr><th></th>${head}<th class="num">${esc(t('units_total'))}</th></tr></thead>
+          <tbody><tr><th>${esc(t('plan_lbl'))}</th>${planCells}<td class="num"><b>${fmt(c.planTerm, 2)}</b></td></tr>
+            <tr><th>${esc(t('prog_calc_actual'))}</th>${actCells}<td class="num"><b>${fmt(c.actualToDate, 2)}</b></td></tr></tbody>
         </table></div>
-        <h4 style="margin:14px 0 6px">③ ${esc(t('prog_calc_source_h'))}</h4>
-        <dl class="kv">${source}</dl>
-        <h4 style="margin:14px 0 6px">④ ${esc(t('prog_calc_pace_h'))}</h4>
-        <dl class="kv">${[
-          row(esc(t('prog_calc_elapsed')), `${c.monthsElapsed} / ${c.monthsTotal} ${esc(t('prog_calc_months_unit'))} = ${c.expected}%`),
-          row(esc(t('prog_calc_pace')), c.paceToDate === null ? '–' : `${fmt(c.actualToDate, 2)} ÷ ${fmt(c.planToDate, 2)} = <b>${c.paceToDate}%</b>`),
-          row(esc(t('col_judgment')), status),
-        ].join('')}</dl>
-        <p class="hint">${esc(t('prog_calc_note'))}</p>
+        <div class="pc-h">${esc(t('prog_calc_source_h'))}</div>
+        <dl class="kv pc-src">${source}</dl>
       </div>
-      <footer><button class="btn" data-a05>${esc(t('scr_A05'))} ▶</button><button class="btn primary" data-close>${esc(t('close'))}</button></footer>`, {
-      small: true,
+      <footer><span class="left hint">${esc(t('prog_calc_note'))}</span><button class="btn" data-a05>${esc(t('scr_A05'))} ▶</button><button class="btn primary" data-close>${esc(t('close'))}</button></footer>`, {
+      cls: 'pc-modal',
       onMount(wrap, close) {
         wrap.querySelector('[data-a05]').addEventListener('click', () => { close(); A.go('A05', { actionId }); });
       },

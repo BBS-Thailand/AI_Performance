@@ -255,10 +255,10 @@
   }
 
   /* ========================================================= modal & toast */
-  function openModal(html, { small = false, onMount } = {}) {
+  function openModal(html, { small = false, cls = '', onMount } = {}) {
     const wrap = document.createElement('div');
     wrap.className = 'modal-backdrop';
-    wrap.innerHTML = `<div class="modal ${small ? 'small' : ''}" role="dialog" aria-modal="true">${html}</div>`;
+    wrap.innerHTML = `<div class="modal ${small ? 'small' : ''} ${cls}" role="dialog" aria-modal="true">${html}</div>`;
     document.body.appendChild(wrap);
     const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey); };
     const onKey = (e) => { if (e.key === 'Escape') close(); };
