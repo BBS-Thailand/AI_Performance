@@ -41,6 +41,7 @@
     const summary = A.db.ai_comment.find((c) => c.comment_type === 'A01_SUMMARY' && c.org_id === state.orgId && c.as_of_period_id === state.periodId && c.is_current);
     const run = summary && A.db.ai_run.find((r) => r.run_id === summary.run_id);
     const pointOrgs = [...new Set(all.flatMap((r) => r.orgs))];
+    const notRun = A.aiMode() && !A.aiAnalysed(state.periodId);
 
     // Rank by absolute overall impact over all Points in scope, so filtering keeps each Point's rank.
     const rank = new Map(all.slice().sort((a, b) => Math.abs(b.overall) - Math.abs(a.overall)).map((r, i) => [r.point.point_id, i + 1]));
@@ -97,7 +98,7 @@
       <div class="grid k4" style="margin-bottom:14px">${kpis.map(kpiCard).join('')}</div>
       <div class="card">
         <h2>${esc(t('ai_summary'))} <span class="tag ai">${esc(t('ai_generated'))}</span></h2>
-        <div class="ai-box">${summary ? A.aiText(summary.comment_id) : `<span class="muted">–</span>`}
+        <div class="ai-box">${summary ? A.aiText(summary.comment_id) : `<span class="muted">${notRun ? esc(t('ai_not_run', { month: mon })) : '–'}</span>`}
           ${run ? `<div class="meta">${esc(t('source_ref', { src: `${run.run_id} · ${run.source_load_id} · model ${run.model_name}`, period: A.periodLabel(run.as_of_period_id) }))}</div>` : ''}</div>
       </div>
       <div class="card">
@@ -119,7 +120,7 @@
               <th class="num" rowspan="2">${esc(t('action_effect'))}<br><span class="small">${esc(t('action_effect_sub'))}</span></th></tr>
             <tr>${METRICS.map((m) => `<th class="num">${esc(t(m))}</th>`).join('')}</tr>
           </thead>
-          <tbody>${body || `<tr><td colspan="12" class="muted">${esc(t('no_points'))}</td></tr>`}${otherRow}</tbody>
+          <tbody>${body || `<tr><td colspan="12" class="muted">${esc(t(notRun ? 'ai_not_run' : 'no_points', { month: mon }))}</td></tr>`}${otherRow}</tbody>
         </table></div>
         <p class="hint" style="margin-top:8px">${esc(t('sub_row_hint'))}</p>
       </div>`;
@@ -136,4 +137,21 @@
   }
 
   A.SCREENS.A01 = { render, mount };
+
+  I18N.add({
+    en: { ai_not_run: 'No AI analysis for {month} yet. The AI analyses each month after closing (notebook 04).',
+      ai_mode_note: 'AI analysis mode: figures from Fabric; Insights, causes and summaries are written by the AI (notebook 04). Actions, chats and forecast versions start empty.' },
+    ja: { ai_not_run: '{month}のAI分析はまだありません。AIは月次締め後に分析します（ノートブック04）。',
+      ai_mode_note: 'AI分析モード：数値はFabricから、インサイト・原因・サマリーはAIが作成（ノートブック04）。施策・チャット・着地見込バージョンは空から始まります。' },
+    th: { ai_not_run: 'ยังไม่มีผลวิเคราะห์ AI ของ {month} AI จะวิเคราะห์หลังปิดงบแต่ละเดือน (notebook 04)',
+      ai_mode_note: 'โหมด AI analysis: ตัวเลขจาก Fabric ส่วน Insight สาเหตุ และสรุปเขียนโดย AI (notebook 04) แอคชัน แชท และเวอร์ชันคาดการณ์เริ่มต้นว่าง' },
+    'zh-Hans': { ai_not_run: '{month}尚无AI分析。AI在每月结账后进行分析（笔记本04）。',
+      ai_mode_note: 'AI分析模式：数据来自Fabric；洞察、原因和摘要由AI撰写（笔记本04）。行动、聊天和预测版本从空开始。' },
+    'zh-Hant': { ai_not_run: '{month}尚無AI分析。AI於每月結帳後進行分析（筆記本04）。',
+      ai_mode_note: 'AI分析模式：數據來自Fabric；洞察、原因和摘要由AI撰寫（筆記本04）。行動、聊天和預測版本從空開始。' },
+    id: { ai_not_run: 'Belum ada analisis AI untuk {month}. AI menganalisis setiap bulan setelah tutup buku (notebook 04).',
+      ai_mode_note: 'Mode analisis AI: angka dari Fabric; Insight, penyebab, dan ringkasan ditulis oleh AI (notebook 04). Tindakan, obrolan, dan versi prakiraan dimulai kosong.' },
+    vi: { ai_not_run: 'Chưa có phân tích AI cho {month}. AI phân tích mỗi tháng sau khi khóa sổ (notebook 04).',
+      ai_mode_note: 'Chế độ phân tích AI: số liệu từ Fabric; Insight, nguyên nhân và tóm tắt do AI viết (notebook 04). Hành động, trò chuyện và phiên bản dự báo bắt đầu trống.' },
+  });
 })();

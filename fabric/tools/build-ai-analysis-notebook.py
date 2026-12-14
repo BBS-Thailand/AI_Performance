@@ -192,6 +192,35 @@ print(("Written: " + ", ".join(f"{k} {len(v)} rows" for k, v in out.items())) if
 display(spark.sql("SELECT run_id, status, model_name, input_tokens, output_tokens, rounds, insights, problems FROM ai_run ORDER BY started_at DESC LIMIT 5"))
 '''
 
+semantic = '''# Make sure the AI tables are in the sm_aims semantic model, so the app can read them (adds only missing tables)
+import sempy.fabric as fabric
+from sempy_labs.tom import connect_semantic_model
+
+AI_TABLES = ["ai_run", "app_point", "app_point_impact_snapshot", "app_point_cause", "ai_comment", "ai_comment_text"]
+TOM_TYPES = {"string": "String", "int": "Int64", "bigint": "Int64", "double": "Double", "boolean": "Boolean", "timestamp": "DateTime"}
+
+def add_to_semantic_model(tables, model="sm_aims"):
+    with connect_semantic_model(dataset=model, readonly=True) as tom:
+        have = {t.Name for t in tom.model.Tables}
+    todo = [t for t in tables if t not in have and spark.catalog.tableExists(t)]
+    if not todo:
+        print(f"{model}: all AI tables already there."); return
+    with connect_semantic_model(dataset=model, readonly=False) as tom:
+        # Same Lakehouse connection as fact_financial (named DL_Lakehouse in sm_aims)
+        ref = next(iter(tom.model.Tables["fact_financial"].Partitions)).Source
+        expr, schema = ref.ExpressionSource.Name, ref.SchemaName
+        for name in todo:
+            tom.add_table(name=name)
+            tom.add_entity_partition(table_name=name, entity_name=name, expression=expr, schema_name=schema or None)
+            for fld in spark.table(name).schema.fields:
+                tom.add_data_column(table_name=name, column_name=fld.name, source_column=fld.name,
+                                    data_type=TOM_TYPES[fld.dataType.simpleString()])
+    fabric.refresh_dataset(dataset=model, refresh_type="full")
+    print(f"{model}: added {todo}")
+
+add_to_semantic_model(AI_TABLES)
+'''
+
 md_end = """## Check the result
 
 ```sql
@@ -220,10 +249,11 @@ def md(s):
 
 nb = {"nbformat": 4, "nbformat_minor": 5,
       "metadata": {"kernelspec": {"name": "synapse_pyspark", "display_name": "PySpark (Synapse)", "language": "Python"}, "language_info": {"name": "python"}},
-      "cells": [md(md0), code("%pip install anthropic --quiet"), code(params, ["parameters"]), code(key),
+      "cells": [md(md0), code("%pip install anthropic semantic-link-labs --quiet"), code(params, ["parameters"]), code(key),
                 md("### Program logic (no changes needed)\nVariance tables, evidence, prompt, checks and output rows."), code(core_src),
                 md("### 1 · Read the data"), code(load), md("### 2 · Data for Claude"), code(pack),
-                md("### 3 · Ask Claude"), code(run), md("### 4 · Preview"), code(build), md("### 5 · Write"), code(write), md(md_end)]}
+                md("### 3 · Ask Claude"), code(run), md("### 4 · Preview"), code(build), md("### 5 · Write"), code(write),
+                md("### 6 · Semantic model\nAdds the AI tables to `sm_aims` the first time (Direct Lake then shows new rows on its own)."), code(semantic), md(md_end)]}
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'fabric/notebooks/04_ai_monthly_analysis.ipynb')
 json.dump(nb, open(OUT, "w"), indent=1, ensure_ascii=False)
 print("written", OUT)

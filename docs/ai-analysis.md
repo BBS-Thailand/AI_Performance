@@ -2,9 +2,13 @@
 
 *Decided 14 Dec 2026. Round 1: Insights, causes and A-01 summaries. Actions, F-01 explanation, Action assessment and translations come later.*
 
-The app will have two modes at start-up:
-- **Simulated**: the mock JSON files, exactly as today (no change).
-- **AI analysis**: financial figures from `sm_aims` and the AI output written by notebook 04 (app change is the next step).
+On the Fabric host the app asks at start-up (after sign-in) which data to use; the last choice is the default:
+- **AI analysis**: financial tables and the AI output of notebook 04 from `sm_aims`. The simulated Actions, chats, Factors
+  and forecast versions start empty (they belong to the simulated Insights). Months without a notebook 04 run show
+  "No AI analysis for {month} yet". The badge (bottom left) lists the analysed months and the latest run.
+- **Simulated**: the mock JSON files, exactly as on GitHub Pages. Token usage and chat history still work when signed in.
+
+Locally and on GitHub Pages the app always uses the simulated data.
 
 ## How a run works
 
@@ -48,6 +52,11 @@ Same names and columns as `docs/data-model.md`, plus a few run columns:
 | `app_point_cause` | cause_id `CS-<period>-nn` |
 | `ai_comment`, `ai_comment_text` | `POINT_TITLE`, `POINT_CAUSE`, `A01_SUMMARY`; English only for now |
 
+## Semantic model
+Notebook 04's last step adds the six tables to `sm_aims` the first time (only missing tables; Direct Lake then shows new
+rows by itself). Notebook 02 also adds them when it rebuilds the model.
+
 ## Files
 - `fabric/notebooks/ai_analysis_core.py`: the logic (pandas only, testable outside Fabric)
+- `live-data/src/live-data.js`: start-up choice and AI-mode loading (`AI_TABLES`, `EMPTY_IN_AI_MODE`); build with `npm run build` in `live-data/`
 - `fabric/tools/build-ai-analysis-notebook.py`: builds `fabric/notebooks/04_ai_monthly_analysis.ipynb` from it. Edit the core or the builder, then run `python3 fabric/tools/build-ai-analysis-notebook.py`.
