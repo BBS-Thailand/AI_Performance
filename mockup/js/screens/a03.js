@@ -3,7 +3,7 @@
   'use strict';
   const A = window.App;
   const METRICS = ['REV', 'GP', 'SGA', 'OP'];
-  const BUCKETS = ['IN_PROGRESS', 'EFFECTIVE', 'DELAYED', 'COMPLETED'];
+  const BUCKETS = ['EFFECTIVE', 'ON_TRACK', 'DELAYED', 'AT_RISK', 'COMPLETED']; // calculated status (M.actionStatus)
   const ui = A.boardUi;
 
   /** Metric the effect columns use: OP when selected (slide 43), otherwise the first selected Metric. */
@@ -41,14 +41,10 @@
       <b style="left:${((cur + 0.5) / 12) * 100}%"></b></div>`;
   }
 
-  function judgment(a, prog, bucket) {
+  const statusTag = (st) => `<span class="tag ps-${st}">${A.esc(A.t('ps_' + st))}</span>`;
+  function judgment(a, bucket) {
     const { t, esc } = A;
-    const notStarted = A.M.progressPct(a.action_id, A.state.periodId) === 0 && a.start_period_id > A.state.periodId;
-    let tag;
-    if (bucket === 'COMPLETED') tag = `<span class="tag ps-COMPLETED">${esc(t('ps_COMPLETED'))}</span>`;
-    else if (notStarted) tag = `<span class="tag">${esc(t('e_NOT_STARTED'))}</span>`;
-    else if (prog) tag = `<span class="tag ps-${prog.ai_status}">${esc(t('ps_' + prog.ai_status))}</span>`;
-    else tag = `<span class="tag">${esc(t('e_' + a.execution_state))}</span>`;
+    const tag = statusTag(bucket);
     const chat = A.M.chatUnread(a.action_id, A.state.userId);
     const chatBtn = chat ? `<button class="chat-ind ${chat.unread ? 'unread' : ''}" data-chat="${a.action_id}" title="${esc(t('chat_unread'))}">💬${chat.unread ? `<b>${chat.unread}</b>` : ''}</button>` : '';
     return `${tag} ${chatBtn}`;
@@ -65,17 +61,17 @@
     const counts = Object.fromEntries(BUCKETS.map((b) => [b, rel.filter((a) => buckets.get(a.action_id) === b).length]));
     const shown = ui.status ? rel.filter((a) => buckets.get(a.action_id) === ui.status) : rel;
     const pct = (v) => `${v}%`;
+    const pctOfPlan = (act, ptd) => (Math.abs(ptd) > 0.0001 ? `${Math.round((act / ptd) * 100)}%` : '–');
 
     const seg = (key, n, label) => `<button class="cnt ${ui.status === key ? 'on' : ''} cnt-${key || 'ALL'}" data-status="${key}">${esc(label)} <b>${n}</b></button>`;
     const countsLine = [seg('', rel.length, t('cnt_ALL')), ...BUCKETS.map((b) => seg(b, counts[b], t('cnt_' + b)))].join('<span class="cnt-sep">|</span>');
 
-    const tot = { plan: 0, actual: 0, outlook: 0, mom: 0, vs: 0 };
+    const tot = { plan: 0, actual: 0, ptd: 0, outlook: 0, mom: 0, vs: 0 };
     const body = shown.map((a) => {
       const tt = M.actionTotals(a.action_id, state.periodId, em);
-      const prog = M.actionProgress(a.action_id, state.periodId);
       const bucket = buckets.get(a.action_id);
       const excl = [...new Set(M.actionExclusions(a.action_id).map((x) => x.factor_id))];
-      tot.plan += tt.planAnnual; tot.actual += tt.actualToDate; tot.outlook += tt.outlookFY; tot.mom += tt.momActual; tot.vs += tt.outlookVsPlan;
+      tot.plan += tt.planAnnual; tot.actual += tt.actualToDate; tot.ptd += tt.planToDate; tot.outlook += tt.outlookFY; tot.mom += tt.momActual; tot.vs += tt.outlookVsPlan;
       const hasActual = M.effectRows(a.action_id, em).some((r) => r.period_id <= state.periodId && r.actual_effect !== null && r.actual_effect !== 0);
       const p = M.progressPct(a.action_id, state.periodId);
       return `<tr class="main-row" tabindex="0" data-action="${a.action_id}">
@@ -84,22 +80,26 @@
           <td><span class="id">${a.point_id}</span></td>
           <td class="pcell">${periodBar(a, bucket)}</td>
           <td class="num prog"><button class="prog-link" data-prog="${a.action_id}" title="${esc(t('prog_calc_open'))}" aria-label="${esc(t('prog_calc_open'))} ${a.action_id}">${pct(p)} <span class="prog-i" aria-hidden="true">ⓘ</span></button>
-            <div class="mini"><i style="width:${Math.min(100, p)}%"></i></div></td>
+</td>
           <td class="num">${fmt(tt.planAnnual)}</td>
           <td class="num">${hasActual ? fmt(tt.actualToDate, 2) : '<span class="faint">—</span>'}</td>
+          <td class="num ptd">${fmt(tt.planToDate, 2)}</td>
+          <td class="num ptd"><b>${pctOfPlan(tt.actualToDate, tt.planToDate)}</b></td>
           <td class="num"><b>${fmt(tt.outlookFY, 2)}</b></td>
           <td>${excl.length ? excl.map((x) => `<span class="tag warn">${esc(t('factor_excluded', { id: x }))}</span>`).join(' ') : '<span class="faint">—</span>'}</td>
-          <td class="nowrap jcell">${judgment(a, prog, bucket)}</td>
+          <td class="nowrap jcell">${judgment(a, bucket)}</td>
         </tr>
         <tr class="sub-row" data-action-sub="${a.action_id}">
           <td></td><td class="sub-label">└ ${esc(t('sub_mom_init'))}</td><td colspan="4"></td>
           <td class="num ${A.tone(em, tt.momActual)}">${hasActual || tt.momActual ? fmtSigned(tt.momActual, 2) : '<span class="faint">—</span>'}</td>
+          <td class="ptd"></td><td class="ptd"></td>
           <td class="num ${A.tone(em, tt.outlookVsPlan)}">${fmtSigned(tt.outlookVsPlan, 2)}</td><td colspan="2"></td></tr>`;
     }).join('');
     const totalRows = shown.length ? `<tr class="other-row total-row"><td colspan="5">${esc(t('units_total'))} (${shown.length})</td>
-        <td class="num">${fmt(M.r2(tot.plan))}</td><td class="num">${fmt(M.r2(tot.actual), 2)}</td><td class="num"><b>${fmt(M.r2(tot.outlook), 2)}</b></td><td colspan="2"></td></tr>
+        <td class="num">${fmt(M.r2(tot.plan))}</td><td class="num">${fmt(M.r2(tot.actual), 2)}</td>
+        <td class="num ptd">${fmt(M.r2(tot.ptd), 2)}</td><td class="num ptd">${pctOfPlan(tot.actual, tot.ptd)}</td><td class="num"><b>${fmt(M.r2(tot.outlook), 2)}</b></td><td colspan="2"></td></tr>
       <tr class="other-row"><td colspan="6" class="sub-label">└ ${esc(t('sub_mom_init'))}</td>
-        <td class="num ${A.tone(em, tot.mom)}">${fmtSigned(M.r2(tot.mom), 2)}</td><td class="num ${A.tone(em, tot.vs)}">${fmtSigned(M.r2(tot.vs), 2)}</td><td colspan="2"></td></tr>` : '';
+        <td class="num ${A.tone(em, tot.mom)}">${fmtSigned(M.r2(tot.mom), 2)}</td><td class="ptd"></td><td class="ptd"></td><td class="num ${A.tone(em, tot.vs)}">${fmtSigned(M.r2(tot.vs), 2)}</td><td colspan="2"></td></tr>` : '';
     const metricsTxt = ui.metrics.map((m) => t(m)).join(t('and_sep'));
     const opt = (v, label) => `<option value="${v}" ${ui.range === v ? 'selected' : ''}>${esc(label)}</option>`;
 
@@ -124,28 +124,45 @@
         <div class="table-wrap"><table class="grid-table board">
           <thead><tr><th>${esc(t('action_id'))}</th><th>${esc(t('action_name'))}</th><th>${esc(t('col_point'))}</th>
             <th class="pcell">${esc(t('col_period'))}</th><th class="num">${esc(t('progress'))}</th><th class="num">${esc(t('plan_lbl'))}</th>
-            <th class="num">${esc(t('actual_lbl'))}</th><th class="num">${esc(t('col_outlook'))}</th><th>${esc(t('col_factors'))}</th><th>${esc(t('col_judgment'))}</th></tr></thead>
-          <tbody>${body || `<tr><td colspan="10" class="muted">${esc(t('no_adopted_actions'))}</td></tr>`}${totalRows}</tbody>
+            <th class="num">${esc(t('actual_lbl'))}</th><th class="num ptd">${esc(t('col_plan_to_date'))}</th><th class="num ptd">${esc(t('col_pct_of_plan'))}</th>
+            <th class="num">${esc(t('col_outlook'))}</th><th>${esc(t('col_factors'))}</th><th>${esc(t('col_status'))}</th></tr></thead>
+          <tbody>${body || `<tr><td colspan="12" class="muted">${esc(t('no_adopted_actions'))}</td></tr>`}${totalRows}</tbody>
         </table></div>
         <p class="hint" style="margin-top:8px">${esc(t('board_note'))}${ui.range === 'HIST' && !ui.status && em ? ' ' + esc(t('board_total_note')) : ''}</p>
       </div>`;
   }
 
   /* ------------------------------------------------- progress calculation */
-  /** Read-only: shows how the calculated progress was built from measured data (no manual entry). */
+  /**
+   * Read-only explanation of one Action's progress and status: progress = actual ÷ whole-Action plan; status = actual ÷
+   * plan to date (M.actionStatus); the AI line is the latest AI assessment, with its month. Everything is visible here.
+   */
   function progressDialog(actionId) {
     const { t, esc, fmt, M, state } = A;
     const a = M.action(actionId);
     const c = M.progressCalc(actionId, state.periodId);
     const prog = M.actionProgress(actionId, state.periodId);
+    const st = M.actionStatus(actionId, state.periodId);
     const meas = M.actionMeasurement(actionId);
-    const excl = M.actionExclusions(actionId);
-    const exclIds = [...new Set(excl.map((x) => x.factor_id))];
+    const exclIds = [...new Set(M.actionExclusions(actionId).map((x) => x.factor_id))];
+    const mon = A.monthLabel(state.periodId);
     const row = (k, v) => `<dt>${k}</dt><dd>${v}</dd>`;
-    const status = prog ? `<span class="tag ps-${prog.ai_status}">${esc(t('ps_' + prog.ai_status))}</span>` : `<span class="tag">${esc(t('e_' + a.execution_state))}</span>`;
-    // Months down (one row per month of the term) in the right column; everything else in the left column.
+    // Bar: whole track = plan for the whole Action; dark = measured actual; light + marker = plan due to date.
+    const share = (v) => (c.planTerm ? Math.max(0, Math.min(100, (v / c.planTerm) * 100)) : 0);
+    const due = share(c.planToDate);
+    const dueLabel = due > 80 ? '' : `<div class="pc-due-lbl" style="left:${due}%;${due < 12 ? '' : 'transform:translateX(-50%);'}"><b>${fmt(c.planToDate, 2)}</b><br>${esc(t('pc_due_by', { m: mon }))}</div>`;
+    const gap = M.r2(c.actualToDate - c.planToDate);
+    const gapTxt = gap < 0 ? t('pc_short', { x: fmt(-gap, 2) }) : gap > 0 ? t('pc_ahead', { x: fmt(gap, 2) }) : t('pc_on_plan');
+    const head = st === 'NOT_STARTED' ? t('pc_starts', { m: A.periodLabel(a.start_period_id) })
+      : c.planToDate > 0 ? t('pc_vs_due', { p: Math.round((c.actualToDate / c.planToDate) * 100), m: mon }) : t('pc_nothing_due', { m: mon });
+    const ai = prog && prog.comment_id
+      ? `${A.aiText(prog.comment_id)}<div class="pc-ai-src">${esc(t('pc_ai_src', { m: A.periodLabel(prog.period_id) }))}</div>`
+      : `<span class="muted">${esc(t('pc_ai_none'))}</span>`;
+    // Months down; a "to date" row after the latest closed month, then the whole Action.
+    const lastClosed = c.months.filter((r) => r.closed).slice(-1)[0];
     const months = c.months.map((r) => `<tr class="${r.closed ? '' : 'faint'}"><td>${esc(A.monthLabel(r.period_id))}</td><td class="num">${fmt(r.plan, 2)}</td>
-        <td class="num">${r.closed && r.actual !== null ? fmt(r.actual, 2) : '–'}</td></tr>`).join('');
+        <td class="num">${r.closed && r.actual !== null ? fmt(r.actual, 2) : '–'}</td></tr>${lastClosed && r.period_id === lastClosed.period_id
+      ? `<tr class="todate-row"><td>${esc(t('pc_to_date'))}</td><td class="num">${fmt(c.planToDate, 2)}</td><td class="num">${fmt(c.actualToDate, 2)}</td></tr>` : ''}`).join('');
     const source = meas ? [
       row(esc(t('prog_calc_mode')), esc(meas.measurement_mode === 'PROXY' ? t('prog_calc_mode_PROXY') : t('prog_calc_mode_DIRECT'))),
       row(esc(t('prog_calc_tables')), `<code>${esc(meas.source_tables || '–')}</code>${meas.source_filter ? ` <span class="small muted">${esc(meas.source_filter)}</span>` : ''}`),
@@ -156,24 +173,29 @@
     ].join('') : row(esc(t('prog_calc_tables')), `<span class="muted">${esc(t('prog_calc_no_meas'))}</span>`);
     A.openModal(`
       <header><h3>${esc(t('prog_calc_title'))} · <span class="id">${a.action_id}</span></h3>
-        <span class="muted small">${A.actionName(a)} · ${esc(A.orgName(a.owner_org_id))} · ${esc(t('prog_calc_asof', { m: A.periodLabel(state.periodId) }))}</span>
+        <span class="muted small">${A.actionName(a)} · ${esc(A.orgName(a.owner_org_id))} · ${esc(t('prog_calc_asof', { m: A.periodLabel(state.periodId) }))} · ${esc(t('jpy_m'))} (${esc(t('OP'))})</span>
         <button class="btn ghost x" data-close>×</button></header>
       <div class="body pc">
         <div class="pc-left">
-          <div class="prog-big"><b>${c.pct}%</b> <span class="tag ai">${esc(t('prog_calc_auto'))}</span><div class="mini"><i style="width:${Math.min(100, c.pct)}%"></i></div></div>
-          <div class="prog-formula"><b>${fmt(c.actualToDate, 2)}</b> ÷ <b>${fmt(c.planTerm, 2)}</b> = <b>${c.pct}%</b>
-            <div class="small muted">${esc(t('prog_calc_formula_txt'))} (${esc(t('OP'))}, ${esc(t('jpy_m'))})</div></div>
-          <dl class="kv pc-kv">${[
-            row(esc(t('prog_calc_elapsed')), `${c.monthsElapsed} / ${c.monthsTotal} ${esc(t('prog_calc_months_unit'))} = ${c.expected}%`),
-            row(esc(t('prog_calc_pace')), c.paceToDate === null ? '–' : `${fmt(c.actualToDate, 2)} ÷ ${fmt(c.planToDate, 2)} = <b>${c.paceToDate}%</b>`),
-            row(esc(t('col_judgment')), status),
-          ].join('')}</dl>
+          <div><div class="muted small">${esc(t('progress'))}</div>
+            <div class="pc-big"><b>${c.pct}%</b> <span>${t('pc_of_target', { a: `<b>${fmt(c.actualToDate, 2)}</b>`, b: `<b>${fmt(c.planTerm, 2)}</b>` })}</span></div></div>
+          <div class="pc-bar-wrap">
+            <div class="pc-bar"><i class="due" style="width:${due}%"></i><i class="act" style="width:${share(c.actualToDate)}%"></i><b style="left:${due}%"></b></div>
+            <div class="pc-bar-lbl">${dueLabel}<div class="pc-end-lbl"><b>${fmt(c.planTerm, 2)}</b><br>${esc(t('pc_target'))}</div></div>
+            <div class="pc-legend"><span><i class="act"></i>${esc(t('pc_leg_actual', { a: fmt(c.actualToDate, 2) }))}</span><span><i class="due"></i>${esc(t('pc_leg_due'))}</span></div>
+          </div>
+          <div class="pc-status st-${st}">
+            <div class="pc-st-head">${statusTag(st)} <b>${esc(head)}</b></div>
+            ${st === 'NOT_STARTED' ? '' : `<div>${esc(t('pc_due_line', { d: fmt(c.planToDate, 2), a: fmt(c.actualToDate, 2), g: gapTxt }))}</div>`}
+            <div class="small muted">${esc(t('pc_rule'))}</div>
+            <div class="pc-ai"><span class="pc-ai-tag">AI</span><div>${ai}</div></div>
+          </div>
           <div class="pc-h">${esc(t('prog_calc_source_h'))}</div>
           <dl class="kv pc-src">${source}</dl>
         </div>
-        <div class="pc-right"><table class="grid-table compact pc-months">
+        <div class="pc-right"><div class="pc-h" style="border:0;padding:0 0 6px">${esc(t('pc_months_h'))}</div><table class="grid-table compact pc-months">
           <thead><tr><th>${esc(t('prog_calc_month'))}</th><th class="num">${esc(t('plan_lbl'))}</th><th class="num">${esc(t('prog_calc_actual'))}</th></tr></thead>
-          <tbody>${months}<tr class="total-row"><td>${esc(t('units_total'))}</td><td class="num">${fmt(c.planTerm, 2)}</td><td class="num">${fmt(c.actualToDate, 2)}</td></tr></tbody>
+          <tbody>${months}<tr class="total-row"><td>${esc(t('pc_whole'))}</td><td class="num">${fmt(c.planTerm, 2)}</td><td class="num">${fmt(c.actualToDate, 2)}</td></tr></tbody>
         </table></div>
       </div>
       <footer><span class="left hint">${esc(t('prog_calc_note'))}</span><button class="btn primary" data-close>${esc(t('close'))}</button></footer>`, {

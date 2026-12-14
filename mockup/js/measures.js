@@ -259,11 +259,35 @@
     };
     M.progressPct = (id, pid) => M.progressCalc(id, pid).pct;
     /** Latest AI assessment row up to pid (AI status, comment); progress_pct is replaced by the calculated value. */
+    /**
+     * Status from the pace against plan, not the full-year figure: measured actual to date ÷ planned effect to date.
+     * ≥100% (with some actual) EFFECTIVE · ≥90% ON_TRACK · ≥70% DELAYED · below AT_RISK. COMPLETED when the Action is
+     * completed; NOT_STARTED before its first month; nothing planned yet → EFFECTIVE if any actual, else ON_TRACK.
+     */
+    M.STATUS_RULE = { effective: 1, onTrack: 0.9, delayed: 0.7 };
+    M.actionStatus = (id, pid) => {
+      const a = actionById.get(id);
+      if (a.execution_state === 'COMPLETED') return 'COMPLETED';
+      if (a.start_period_id > pid) return 'NOT_STARTED';
+      const c = M.progressCalc(id, pid);
+      if (c.planToDate <= 0) return c.actualToDate > 0 ? 'EFFECTIVE' : 'ON_TRACK';
+      const r = c.actualToDate / c.planToDate;
+      if (r >= M.STATUS_RULE.effective && c.actualToDate > 0) return 'EFFECTIVE';
+      if (r >= M.STATUS_RULE.onTrack) return 'ON_TRACK';
+      if (r >= M.STATUS_RULE.delayed) return 'DELAYED';
+      return 'AT_RISK';
+    };
+    /**
+     * Progress and status of an adopted Action as of pid. Both are calculated (progress_pct, ai_status); the latest
+     * stored AI assessment row only contributes its comment (the AI's explanation) and who/when.
+     */
     M.actionProgress = (id, pid) => {
       const row = db.app_action_progress
         .filter((p) => p.action_id === id && p.period_id <= pid)
         .sort((a, b) => b.period_id - a.period_id)[0];
-      return row ? { ...row, progress_pct: M.progressPct(id, pid) } : null;
+      const a = actionById.get(id);
+      if (!row && !(a && a.decision_state === 'ADOPTED')) return null;
+      return { action_id: id, period_id: pid, comment_id: null, ...(row || {}), progress_pct: M.progressPct(id, pid), ai_status: M.actionStatus(id, pid) };
     };
     M.actionExclusions = (id) => db.app_action_factor_exclusion.filter((x) => x.action_id === id);
     M.boardActions = (orgId, pid, includeHistory) => db.app_action.filter((a) => {
@@ -306,15 +330,8 @@
         outlook: r.period_id > pid ? r2(level + sign * (r.outlook_effect ?? r.actual_effect ?? 0)) : null,
       }));
     };
-    /** A-03 count bucket: IN_PROGRESS / EFFECTIVE / DELAYED / COMPLETED (AT_RISK counts as delayed). */
-    M.actionBucket = (a, pid) => {
-      const prog = M.actionProgress(a.action_id, pid);
-      const st = prog ? prog.ai_status : null;
-      if (a.execution_state === 'COMPLETED' || st === 'COMPLETED') return 'COMPLETED';
-      if (st === 'EFFECTIVE') return 'EFFECTIVE';
-      if (st === 'DELAYED' || st === 'AT_RISK') return 'DELAYED';
-      return 'IN_PROGRESS';
-    };
+    /** A-03 count bucket = the calculated status (NOT_STARTED is counted only in the total). */
+    M.actionBucket = (a, pid) => M.actionStatus(a.action_id, pid);
     /** Share of the Action term elapsed at the end of pid (0–100). */
     M.expectedProgress = (a, pid) => {
       const term = db.dim_fiscal_period.map((p) => p.period_id).filter((p) => p >= a.start_period_id && p <= a.end_period_id);

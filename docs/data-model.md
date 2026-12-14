@@ -220,7 +220,7 @@ browser from these tables — no notebook or AI call.
 | `app_action_measurement` | action_id, measurement_mode (`DIRECT`/`PROXY`), is_measurable, source_tables, source_filter, baseline_method, baseline_value (monthly level of the measured figure; A-05 draws plan / actual / outlook as this level ± effect), formula, proxy_indicator, proxy_reliability, ai_comment_id |
 | `app_action_target_metric` | action_id, metric_id |
 | `app_action_effect_monthly` | action_id, metric_id, period_id, planned_effect (frozen at adoption), actual_effect (measured, after Factor exclusion; NULL for open months), outlook_effect (current reforecast; open months), excluded_factor_amount |
-| `app_action_progress` | action_id, period_id, progress_pct (calculated, see below), ai_status (`ON_TRACK`, `DELAYED`, `AT_RISK`, `EFFECTIVE`, `COMPLETED`), outlook_total_op (snapshot for "outlook vs initial plan"), comment_id, assessment_stale (progress changed after the AI assessment), updated_by, updated_at |
+| `app_action_progress` | action_id, period_id, progress_pct (calculated, see below), ai_status (calculated from the pace, see below) (`ON_TRACK`, `DELAYED`, `AT_RISK`, `EFFECTIVE`, `COMPLETED`), outlook_total_op (snapshot for "outlook vs initial plan"), comment_id, assessment_stale (progress changed after the AI assessment), updated_by, updated_at |
 
 > **No manual effect entry.** `actual_effect` is written only by the measurement job.
 > `planned_effect` is written once by P-01 AI analysis and never overwritten after adoption.
@@ -230,7 +230,11 @@ browser from these tables — no notebook or AI call.
 > rounded, never below 0 (may exceed 100). The mockup calculates the same value on the fly (`M.progressCalc`), and A-03
 > shows the inputs: formula, monthly plan and actual, measurement source (`app_action_measurement`), excluded Factors,
 > share of the term elapsed and actual vs plan to date. Progress does **not** change `outlook_effect`, so F-01 is
-> unaffected; `ai_status` stays the AI assessment of the month. How the outlook is reforecast in production (AI/ML) is open.
+> unaffected. `ai_status` is calculated too: Σ actual ÷ Σ planned effect **up to that month** (≥100% `EFFECTIVE`, ≥90%
+> `ON_TRACK`, ≥70% `DELAYED`, else `AT_RISK`; `COMPLETED` when the Action is completed; the app shows `NOT_STARTED` before the
+> first month). `comment_id` is the AI's explanation for the month, shown with its source; it may quote only Action
+> figures and the Action chat. Monthly plans may ramp up (P-01 weights), so early months are not judged against a flat
+> share. How the outlook is reforecast in production (AI/ML) is open.
 
 ### 4.4 Individual Factors
 | Table | Columns |
