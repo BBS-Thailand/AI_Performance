@@ -176,11 +176,8 @@
           <tbody>${months}<tr class="total-row"><td>${esc(t('units_total'))}</td><td class="num">${fmt(c.planTerm, 2)}</td><td class="num">${fmt(c.actualToDate, 2)}</td></tr></tbody>
         </table></div>
       </div>
-      <footer><span class="left hint">${esc(t('prog_calc_note'))}</span><button class="btn" data-a05>${esc(t('scr_A05'))} ▶</button><button class="btn primary" data-close>${esc(t('close'))}</button></footer>`, {
+      <footer><span class="left hint">${esc(t('prog_calc_note'))}</span><button class="btn primary" data-close>${esc(t('close'))}</button></footer>`, {
       cls: 'pc-modal',
-      onMount(wrap, close) {
-        wrap.querySelector('[data-a05]').addEventListener('click', () => { close(); A.go('A05', { actionId }); });
-      },
     });
   }
 
