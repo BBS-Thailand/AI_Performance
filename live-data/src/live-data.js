@@ -3,10 +3,13 @@
  *
  * When the mockup runs on the Fabric app host (*.fabricapps.net), or with ?live=1, it:
  *   1. signs the user in with Fabric (embedded hand-off on load; a button for the popup flow),
- *   2. reads the financial tables from the semantic model "sm_aims" through the Rayfin connector
- *      (DAX, run as the signed-in user, so row-level security applies),
- *   3. puts them into window.MOCK_DB in place of the simulated copies and rebuilds the measures,
- *   4. starts the app. Insights, Actions, chats etc. stay simulated until the app database exists.
+ *   2. asks which data to use:
+ *      - AI analysis: reads the financial tables and the AI output of notebook 04 (Insights, causes, summaries) from the
+ *        semantic model "sm_aims" through the Rayfin connector (DAX, run as the signed-in user, so row-level security
+ *        applies), puts them into window.MOCK_DB, empties the simulated Actions, chats, Factors and forecast versions
+ *        (they belong to the simulated Insights) and loads the company documents for the AI chat;
+ *      - Simulated: the mock data exactly as on GitHub Pages (token usage and chat history still work when signed in),
+ *   3. starts the app. window.AimsLive.mode is 'ai' or 'simulated'.
  * Anywhere else (local files, GitHub Pages) the app starts straight away on the simulated data.
  * If anything fails, the error is shown and the user can continue on the simulated data.
  */
@@ -27,6 +30,19 @@ const LIVE_TABLES = [
 ];
 const ROW_LIMIT = 200000;            // guard: a larger result fails with 'overflow' instead of truncating silently
 const PARALLEL = 4;
+
+/** AI output written by notebook 04 (fabric/notebooks/04_ai_monthly_analysis.ipynb) and added to sm_aims. */
+const AI_TABLES = ['ai_run', 'app_point', 'app_point_impact_snapshot', 'app_point_cause', 'ai_comment', 'ai_comment_text'];
+/** Simulated tables that hang off the simulated Insights. In the AI analysis mode they start empty, so nothing simulated
+ * mixes with the real analysis (Actions come from the AI in a later step; decisions will be stored in the SQL database). */
+const EMPTY_IN_AI_MODE = [
+  'app_action', 'app_action_decision', 'app_action_effect_monthly', 'app_action_factor_exclusion', 'app_action_measurement',
+  'app_action_progress', 'app_action_target_metric', 'app_chat_thread', 'app_chat_message', 'app_chat_message_text',
+  'app_chat_participant', 'app_chat_read', 'app_notification', 'app_audit_event', 'app_factor', 'app_factor_amount',
+  'app_factor_org', 'app_forecast_factor_selection', 'app_forecast_version', 'app_forecast_version_action',
+  'app_forecast_version_line', 'app_forecast_version_monthly',
+];
+const MODE_KEY = 'aims.dataMode';
 
 /* Fallback connection values from rayfin/.deployments.json at build time (all public: the publishable key is
  * designed for browser code). The deployed rayfin.config.json, when present, overrides them. */
@@ -133,9 +149,9 @@ async function query(client, table) {
   }
   return result;
 }
-async function loadTables(client, db) {
+async function loadTables(client, db, tables) {
   const out = {};
-  const queue = [...LIVE_TABLES];
+  const queue = [...tables];
   async function worker() {
     while (queue.length) {
       const table = queue.shift();
@@ -144,12 +160,6 @@ async function loadTables(client, db) {
   }
   await Promise.all(Array.from({ length: PARALLEL }, worker));
   return out;
-}
-/** A quick fingerprint so the badge can say whether the live numbers equal the simulated ones. */
-function fingerprint(rows) {
-  const n = rows.fact_financial.length;
-  const sum = rows.fact_financial.reduce((a, r) => a + Number(r.amount || 0), 0);
-  return { n, sum: Math.round(sum * 100) / 100 };
 }
 
 /* ------------------------------------------------------------------ company documents */
@@ -182,27 +192,50 @@ function exposeApi(client) {
 }
 
 /* ------------------------------------------------------------------ boot */
-async function loadLive(client, startApp) {
+const remember = (mode) => { try { localStorage.setItem(MODE_KEY, mode); } catch (e) { /* storage unavailable */ } };
+const lastMode = () => { try { return localStorage.getItem(MODE_KEY); } catch (e) { return null; } };
+
+async function loadAi(client, startApp) {
   exposeApi(client);
-  show('Loading live data…', 'Reading the financial tables from the sm_aims semantic model.');
+  show('Loading AI analysis…', 'Reading the financial tables and the AI analysis from the sm_aims semantic model.');
   const db = window.MOCK_DB;
-  const before = fingerprint(db);
-  const live = await loadTables(client, db);
-  const after = fingerprint(live);
+  let live;
+  try {
+    live = await loadTables(client, db, [...LIVE_TABLES, ...AI_TABLES]);
+  } catch (e) {
+    const ai = AI_TABLES.some((t) => message(e).startsWith(`${t}:`));
+    throw new Error(message(e) + (ai ? '\n(Are the AI tables in sm_aims? Run notebook 04 to the end; its last step adds them.)' : ''));
+  }
   for (const [table, rows] of Object.entries(live)) db[table] = rows;
+  EMPTY_IN_AI_MODE.forEach((t) => { db[t] = []; });
+  window.AimsLive.mode = 'ai';
   window.App.rebuild();
-  const same = before.n === after.n && before.sum === after.sum;
-  badge(`Data: live · sm_aims${same ? ' · matches mock' : ''}`,
-    `Financial tables from the sm_aims semantic model (${LIVE_TABLES.length} tables, fact_financial ${after.n} rows, total ${after.sum}).\n` +
-    `Insights, Actions and chats are still simulated.${same ? '' : `\nSimulated copy had ${before.n} rows, total ${before.sum}.`}`);
+  const runs = live.ai_run.filter((r) => r.status === 'SUCCEEDED').sort((a, b) => String(b.started_at).localeCompare(String(a.started_at)));
+  const periods = [...new Set(runs.map((r) => r.as_of_period_id))].sort();
+  badge(`Data: AI analysis · sm_aims`,
+    `Financial tables and AI analysis from the sm_aims semantic model (fact_financial ${live.fact_financial.length} rows).\n` +
+    (runs.length ? `AI analysis available for: ${periods.join(', ')} (latest run ${runs[0].run_id}, model ${runs[0].model_name}).` : 'No successful AI run yet: run notebook 04.') +
+    '\nActions, chats, Factors and forecast versions start empty in this mode.');
   hide();
   startApp();
   loadDocs(client);
 }
-function startMock(startApp, reason) {
+function startSimulated(startApp, { client, reason } = {}) {
+  if (client) exposeApi(client);           // token usage and chat history work in both modes
+  window.AimsLive.mode = 'simulated';
   hide();
-  badge('Data: simulated', reason ? `Live data not loaded: ${reason}` : 'Simulated data', true);
+  badge('Data: simulated', reason ? `Simulated data (${reason})` : 'Simulated data (mock files, as on GitHub Pages)', true);
   startApp();
+}
+/** Signed in: let the user pick the data. The last choice is the highlighted default. */
+function choose(client, startApp, fail) {
+  const ai = ['AI analysis', async () => {
+    remember('ai');
+    try { await loadAi(client, startApp); } catch (e) { fail('Could not load the AI analysis', e); }
+  }, lastMode() !== 'simulated'];
+  const sim = ['Simulated data', () => { remember('simulated'); startSimulated(startApp, { client }); }, lastMode() === 'simulated'];
+  show('Which data?', 'AI analysis: figures from Fabric and the analysis written by the AI (notebook 04). '
+    + 'Simulated: the demo data with pre-written Insights, Actions and chats.', { buttons: lastMode() === 'simulated' ? [sim, ai] : [ai, sim] });
 }
 
 async function boot(startApp) {
@@ -210,14 +243,15 @@ async function boot(startApp) {
   let ctx;
   const fail = (title, e) => show(title, 'You can try again, or continue with the simulated data.', {
     error: message(e),
-    buttons: [['Try again', () => location.reload(), true], ['Continue with simulated data', () => startMock(startApp, message(e))]],
+    buttons: [['Try again', () => location.reload(), true],
+      ['Continue with simulated data', () => startSimulated(startApp, { client: ctx && ctx.client, reason: message(e) })]],
   });
   try {
     show('Connecting…', 'Signing in with your Fabric account.');
     ctx = await createClient();
     // Embedded in Fabric: hand-off without a popup. Best-effort, resolves to null when it cannot sign in.
     const session = await initEmbeddedAuth(ctx.client.auth, ctx.fabricOptions);
-    if (session) { await loadLive(ctx.client, startApp); return; }
+    if (session) { choose(ctx.client, startApp, fail); return; }
   } catch (e) {
     fail('Could not connect', e); return;
   }
@@ -229,11 +263,11 @@ async function boot(startApp) {
           show('Signing in…', 'Complete the sign-in in the Fabric tab that opened.');
           await ensureSignedInWithFabric(ctx.client.auth, ctx.fabricOptions);
         } catch (e) { fail('Sign-in failed', e); return; }
-        try { await loadLive(ctx.client, startApp); } catch (e) { fail('Could not load live data', e); }
+        choose(ctx.client, startApp, fail);
       }, true],
-      ['Continue with simulated data', () => startMock(startApp, 'not signed in')],
+      ['Continue with simulated data', () => startSimulated(startApp, { reason: 'not signed in' })],
     ],
   });
 }
 
-window.AimsLive = { boot, isLiveHost, LIVE_TABLES };
+window.AimsLive = { boot, isLiveHost, LIVE_TABLES, AI_TABLES, mode: null };

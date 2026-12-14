@@ -133,6 +133,7 @@
       const pad = { l: 44, r: series.some((s) => s.endLabel) ? 56 : 10, t: 10, b: 26 };
       const n = labels.length;
       const vals = series.flatMap((s) => s.values.filter((v) => v !== null && v !== undefined));
+      if (!vals.length) return '<div class="placeholder">–</div>'; // nothing to draw (e.g. a roll-up with no confirmed version yet)
       let min = zero ? Math.min(0, ...vals) : Math.min(...vals), max = zero ? Math.max(0, ...vals) : Math.max(...vals);
       if (max === min) max = min + 1;
       const span = max - min; max += span * 0.08; if (min < 0 || !zero) min -= span * 0.08;
@@ -288,6 +289,10 @@
     return `${y}-${String(mo).padStart(2, "0")}-08T${new Date().toISOString().slice(11)}`;
   };
   function rebuild() { M = Measures.build(db); App.M = M; }
+  /** true in the AI analysis mode chosen at start-up on the Fabric host (live-data.js); false for the simulated data. */
+  const aiMode = () => !!(root.AimsLive && root.AimsLive.mode === 'ai');
+  /** AI analysis mode: did notebook 04 analyse this month? */
+  const aiAnalysed = (pid) => db.ai_run.some((r) => r.as_of_period_id === pid && r.status === 'SUCCEEDED');
   function audit(resourceId, eventType, newValue, actorType = 'USER') {
     db.app_audit_event.push({ event_id: `AE-L${db.app_audit_event.length + 1}`, resource_type: 'action', resource_id: resourceId, actor_type: actorType,
       actor_id: actorType === 'USER' ? state.userId : null, event_type: eventType, old_value: null, new_value: newValue, occurred_at: nowIso() });
@@ -388,7 +393,10 @@
   function render() {
     renderShell();
     const scr = SCREENS[state.screen] || SCREENS.placeholder;
-    $('main').innerHTML = scr.render(state.params) + `<p class="hint" style="margin-top:24px">${esc(t('simulated_note'))} <button class="btn ghost small" data-reset>${esc(t('reset_demo'))}</button></p>`;
+    // AI analysis mode (Fabric host, chosen at start-up): real figures and AI output, so no "simulated" note and no demo reset.
+    $('main').innerHTML = scr.render(state.params) + (aiMode()
+      ? `<p class="hint" style="margin-top:24px">${esc(t('ai_mode_note'))}</p>`
+      : `<p class="hint" style="margin-top:24px">${esc(t('simulated_note'))} <button class="btn ghost small" data-reset>${esc(t('reset_demo'))}</button></p>`);
     if (scr.mount) scr.mount($('main'), state.params);
     renderChat();
     persist();
@@ -428,10 +436,13 @@
   const App = {
     db, state, get M() { return M; }, set M(v) { M = v; }, t, esc, $, $$, fmt, fmtSigned, tone, periodLabel, monthLabel, orgName, userName, user, metricName,
     aiText, aiPlain, actionName, actionNamePlain, actionDesc, pointTitle, selectablePeriods, userOrgs, canDecide, canConfirm, canEditOrg, ytdLabel,
-    Chart, SERIES, openModal, toast, decide, rebuild, audit, go, render, SCREENS, SCREEN_ID, nowIso, actionColor,
+    Chart, SERIES, openModal, toast, decide, rebuild, aiMode, aiAnalysed, audit, go, render, SCREENS, SCREEN_ID, nowIso, actionColor,
     /** Metric selection shared by the A-03 / A-04 tabs (README §10: kept when switching). */
     boardUi: { metrics: ['OP'], metric: 'OP', range: 'HIST', status: '' },
     start() {
+      // AI analysis mode: the AI texts are real, so the tag drops "(simulated)".
+      if (aiMode()) I18N.add({ en: { ai_generated: 'AI-generated' }, ja: { ai_generated: 'AI生成' }, th: { ai_generated: 'สร้างโดย AI' },
+        'zh-Hans': { ai_generated: 'AI生成' }, 'zh-Hant': { ai_generated: 'AI生成' }, id: { ai_generated: 'Dibuat AI' }, vi: { ai_generated: 'Do AI tạo' } });
       initContext(); bindShell();
       // Deep link (e.g. notifications): #A02:IS-001, #A05:ACT-001-SL-A01, #A01
       const [scr, id] = decodeURIComponent(location.hash.slice(1)).split(':');
