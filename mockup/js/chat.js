@@ -316,7 +316,7 @@
       lines.push(`Execution period: ${A.periodLabel(a.start_period_id)} to ${A.periodLabel(a.end_period_id)}`);
       lines.push(`As of: ${A.periodLabel(pid)} (latest closed month in the app: ${A.periodLabel(M.latestClosed())})`);
       lines.push(`Decision: ${a.decision_state}; execution state: ${a.execution_state}`);
-      lines.push(`Progress: ${prog ? prog.progress_pct : 0}% (expected by now from the schedule: ${M.expectedProgress(a, pid)}%); AI status: ${prog ? prog.ai_status : 'none'}`);
+      lines.push(`Progress: ${M.progressPct(actionId, pid)}% (calculated: measured actual effect to date ÷ planned effect for the whole term; share of the term elapsed: ${M.expectedProgress(a, pid)}%); AI status: ${prog ? prog.ai_status : 'none'}`);
       lines.push('Effect figures (JPY million, favorable effect is positive):');
       M.actionTargets(actionId).forEach((m) => {
         const tot = M.actionTotals(actionId, pid, m);
@@ -385,7 +385,7 @@
     // Latest human message, not the @AI question being answered or an earlier AI answer.
     const msgs = messages(actionId).filter((x) => x.message_type !== 'SYSTEM' && x.message_type !== 'AI' && !/@AI\b/i.test(x.body));
     const last = msgs.slice(-1)[0];
-    const v = { id: a.action_id, name: A.actionNamePlain(a), status: prog ? t('ps_' + prog.ai_status) : t('e_' + a.execution_state), p: prog ? prog.progress_pct : 0,
+    const v = { id: a.action_id, name: A.actionNamePlain(a), status: prog ? t('ps_' + prog.ai_status) : t('e_' + a.execution_state), p: M.progressPct(actionId, state.periodId),
       e: M.expectedProgress(a, state.periodId), metric: t(m), a: fmt(tot.actualToDate, 2), pt: fmt(tot.planToDate, 2), o: fmt(tot.outlookFY, 2), pa: fmt(tot.planAnnual, 2),
       who: last ? (last.author_id ? A.userName(last.author_id) : t('by_system')) : '', last: last ? String(last.body).slice(0, 80) : '' };
     const summary = t('c3_demo_summary', v) + (last ? ' ' + t('c3_demo_last', v) : '');

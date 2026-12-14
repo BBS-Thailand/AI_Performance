@@ -103,13 +103,13 @@ The app has three menus plus common functions. Screen IDs come from the concept 
 ### 4.3 Forecast: ML for numbers, AI for words
 - An **ML model** (regression in a Fabric notebook) produces the forecast **without Actions**. The AI only explains it.
 - Three options: ① without Actions, ② + adopted Actions, ③ + Individual Factors = **Landing**.
-- Only **adopted** Actions count. Their contribution = measured actual (closed months) + outlook from progress (open months).
+- Only **adopted** Actions count. Their contribution = measured actual (closed months) + outlook (open months).
 - Individual Factors come from a **fixed list**: driver types (FX, volume, price, material) are converted through the model's sensitivity; event types (order delay, launch, one-off) take monthly amounts.
 - Ticking factors recalculates in the browser; **Save (confirm)** freezes a version. The company forecast = sum of each department's latest confirmed version.
 - The F-01 AI comment explains the landing and the main drivers in plain words, e.g. "If the selling price rises by 1%, revenue would increase by about 23.3M and operating profit by about 23.3M."
 
 ### 4.4 Action effects are measured, not typed
-- Users enter **progress %** only. The effect is measured from accounting data.
+- Users enter **nothing**: the effect is measured from accounting data, and **progress %** is calculated from it (measured actual effect to date ÷ planned effect for the whole Action term). A-03 shows how each progress figure was calculated.
 - Whether users may ever enter an actual effect, and how an Action is "closed", is **on hold** until the concept is discussed with others.
 
 ### 4.5 C-03 Action chat
@@ -128,7 +128,7 @@ The app has three menus plus common functions. Screen IDs come from the concept 
 - **Three layers:** (1) Microsoft Entra ID sign-in; (2) Entra security groups, **managed by IT**, decide who can open the app; (3) inside the app, **Corporate Planning** maintains which organizations each person sees and what they may do.
 - One tenant per app. Business users get Viewer-level access in Fabric only; workspace Admin/Member/Contributor roles bypass row-level security, so business users must never hold them.
 - Roles: Corporate Planning, Organization head, Action owner. A separate read-only role is an **open question** (it is not in the requirements).
-- Rights per organization: can edit (progress, Factors, new Actions), can decide Actions, can confirm the Forecast.
+- Rights per organization: can edit (Factors, new Actions), can decide Actions, can confirm the Forecast.
 - **First sign-in:** view-only on the person's home organization until Corporate Planning sets the real scope.
 - Users are never deleted, only deactivated, so decisions and chats stay linked. Every write is re-checked on the server.
 

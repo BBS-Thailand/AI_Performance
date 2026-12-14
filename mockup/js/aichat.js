@@ -59,7 +59,7 @@
       }, required: ['measure'] } },
     { name: 'get_points', description: 'Insights (issues / opportunities the AI found) for the selected organization and month: impact on each Metric YTD and this month, annual operating-profit impact, change vs last month, proposals and executing Actions, plus variance not explained by Insights. With point_id: details, causes with evidence and the Actions under it.',
       input_schema: { type: 'object', properties: { point_id: S('string', { description: 'e.g. IS-001 or IS-001-SL' }) }, required: [] } },
-    { name: 'get_actions', description: 'Actions of the selected organization: decision and execution state, progress vs expected, AI status, effect plan / actual to date / year-end outlook for a Metric. With action_id: all target Metrics, monthly effect, measurement method, latest AI assessment, excluded Factors and decision history (A-03 / A-05).',
+    { name: 'get_actions', description: 'Actions of the selected organization: decision and execution state, progress (calculated: measured actual effect to date ÷ planned effect for the whole term) vs share of the term elapsed, AI status, effect plan / actual to date / year-end outlook for a Metric. With action_id: all target Metrics, monthly effect, measurement method, latest AI assessment, excluded Factors and decision history (A-03 / A-05).',
       input_schema: { type: 'object', properties: { action_id: S('string'), metric: S('string', { enum: METRICS, description: 'Default OP' }) }, required: [] } },
     { name: 'get_forecast', description: 'Year-end Forecast (F-01) of the selected organization for a Metric: budget, ML forecast without Actions, adopted Action contribution, Individual Factors, landing and variance to budget; for a division or the company the sum of the departments\' latest confirmed versions with each department\'s landing.',
       input_schema: { type: 'object', properties: { metric: S('string', { enum: METRICS, description: 'Default OP' }) }, required: [] } },
@@ -241,7 +241,7 @@
       const base = (a) => {
         const prog = M.actionProgress(a.action_id, c.pid);
         return { action_id: a.action_id, name: A.actionNamePlain(a), point_id: a.point_id, owner: A.orgName(a.owner_org_id), decision: a.decision_state, execution: a.execution_state,
-          term: `${A.periodLabel(a.start_period_id)} – ${A.periodLabel(a.end_period_id)}`, progress_pct: prog ? prog.progress_pct : 0,
+          term: `${A.periodLabel(a.start_period_id)} – ${A.periodLabel(a.end_period_id)}`, progress_pct: M.progressPct(a.action_id, c.pid),
           expected_progress_pct: M.expectedProgress(a, c.pid), ai_status: prog ? prog.ai_status : null, targets: M.actionTargets(a.action_id) };
       };
       if (action_id) {

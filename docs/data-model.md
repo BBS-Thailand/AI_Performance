@@ -180,7 +180,7 @@ browser from these tables — no notebook or AI call.
 | Table | Columns |
 |---|---|
 | `app_user` | user_id (= Microsoft Entra **object ID**, permanent), entra_object_id, upn, display_name, email, role (`CORP_PLANNING`, `ORG_HEAD`, `ACTION_OWNER`; null until Corporate Planning sets it), home_org_id, is_active. Never deleted: a leaver is disabled in Entra and set `is_active = false`, so decisions, chats and audit history stay linked. |
-| `app_user_org_scope` | user_id, org_id, can_edit (progress updates, Individual Factors, new Actions), can_decide_action, can_confirm_forecast, source (`ADMIN` = set by Corporate Planning, `DEFAULT` = first sign-in), granted_by, granted_at. Scope includes descendants via org_path. |
+| `app_user_org_scope` | user_id, org_id, can_edit (Individual Factors, new Actions), can_decide_action, can_confirm_forecast, source (`ADMIN` = set by Corporate Planning, `DEFAULT` = first sign-in), granted_by, granted_at. Scope includes descendants via org_path. |
 | `app_user_preference` | user_id, language_code, last_period_id, last_org_id |
 
 **Who is a user (Fabric migration, decided 2026-11-18).** Three layers, one tenant per app:
@@ -220,18 +220,17 @@ browser from these tables — no notebook or AI call.
 | `app_action_measurement` | action_id, measurement_mode (`DIRECT`/`PROXY`), is_measurable, source_tables, source_filter, baseline_method, baseline_value (monthly level of the measured figure; A-05 draws plan / actual / outlook as this level ± effect), formula, proxy_indicator, proxy_reliability, ai_comment_id |
 | `app_action_target_metric` | action_id, metric_id |
 | `app_action_effect_monthly` | action_id, metric_id, period_id, planned_effect (frozen at adoption), actual_effect (measured, after Factor exclusion; NULL for open months), outlook_effect (current reforecast; open months), excluded_factor_amount |
-| `app_action_progress` | action_id, period_id, progress_pct, ai_status (`ON_TRACK`, `DELAYED`, `AT_RISK`, `EFFECTIVE`, `COMPLETED`), outlook_total_op (snapshot for "outlook vs initial plan"), comment_id, assessment_stale (progress changed after the AI assessment), updated_by, updated_at |
+| `app_action_progress` | action_id, period_id, progress_pct (calculated, see below), ai_status (`ON_TRACK`, `DELAYED`, `AT_RISK`, `EFFECTIVE`, `COMPLETED`), outlook_total_op (snapshot for "outlook vs initial plan"), comment_id, assessment_stale (progress changed after the AI assessment), updated_by, updated_at |
 
 > **No manual effect entry.** `actual_effect` is written only by the measurement job.
 > `planned_effect` is written once by P-01 AI analysis and never overwritten after adoption.
 >
-> **Progress update (A-03).** The owning organization enters only `progress_pct`, and only for the latest closed
-> month. The update writes the `app_action_progress` row, reforecasts `outlook_effect` for the open months of every
-> target Metric, sets `ai_status` and writes an audit event; an optional note is posted to the Action thread (C-03).
-> Mockup rule (stand-in for the production AI/ML reforecast): starting from the current outlook, each progress
-> point moves the open-month outlook by 0.5% of the open-month plan (+10 points → +5%), kept within 0–120% of plan;
-> `ai_status` compares year-end outlook with plan (≥90% `ON_TRACK`/`EFFECTIVE`, ≥70% `DELAYED`, else `AT_RISK`;
-> 100% → `COMPLETED`). F-01 live figures use the new outlook at once; confirmed Forecast versions do not change.
+> **Progress is calculated (A-03).** Nobody enters progress. After each month close the measurement job writes
+> `progress_pct` = Σ measured `actual_effect` (OP) up to that month ÷ Σ `planned_effect` (OP) over the whole Action term,
+> rounded, never below 0 (may exceed 100). The mockup calculates the same value on the fly (`M.progressCalc`), and A-03
+> shows the inputs: formula, monthly plan and actual, measurement source (`app_action_measurement`), excluded Factors,
+> share of the term elapsed and actual vs plan to date. Progress does **not** change `outlook_effect`, so F-01 is
+> unaffected; `ai_status` stays the AI assessment of the month. How the outlook is reforecast in production (AI/ML) is open.
 
 ### 4.4 Individual Factors
 | Table | Columns |
@@ -294,7 +293,7 @@ Variance YTD  := [Actual YTD] - [Budget YTD]
 Is Favorable  := [Variance YTD] * SELECTEDVALUE ( dim_metric[favorable_direction] ) > 0
 Budget Annual := CALCULATE ( [Budget], ALLEXCEPT on fiscal_year )
 Baseline No Action  := SUM ( fact_baseline_forecast[amount] × sign )  -- latest run for as-of period
-Action Contribution := Σ realized actual_effect (closed months) + Σ outlook_effect (open months, reforecast from A-03 progress)
+Action Contribution := Σ realized actual_effect (closed months) + Σ outlook_effect (open months)
                        -- adopted Actions only; a Proposed Action never enters the Forecast
 With Actions        := [Baseline No Action] + [Action Contribution]            -- option ②
 Included Factors    := Σ app_factor_amount where factor is included

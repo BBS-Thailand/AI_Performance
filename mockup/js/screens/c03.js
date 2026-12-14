@@ -19,7 +19,7 @@
   const fmtWhen = (iso) => C().fmtWhen(iso);
   const statusOf = (a) => {
     const p = A.M.actionProgress(a.action_id, A.state.periodId);
-    return p ? { tag: `<span class="tag ps-${p.ai_status}">${A.esc(A.t('ps_' + p.ai_status))}</span>`, pct: p.progress_pct } : { tag: `<span class="tag">${A.esc(A.t('e_' + a.execution_state))}</span>`, pct: 0 };
+    return p ? { tag: `<span class="tag ps-${p.ai_status}">${A.esc(A.t('ps_' + p.ai_status))}</span>`, pct: A.M.progressPct(a.action_id, A.state.periodId) } : { tag: `<span class="tag">${A.esc(A.t('e_' + a.execution_state))}</span>`, pct: A.M.progressPct(a.action_id, A.state.periodId) };
   };
 
   function threadsInScope() {

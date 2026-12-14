@@ -192,7 +192,8 @@ Example organization codes: `SL` Sales, `OS` Overseas Sales, `MF` Manufacturing,
 
 **Rules:**
 
-- An Action enters this board following adoption; owning organization updates progress.
+- An Action enters this board following adoption.
+- **Progress % is calculated, not entered:** measured actual effect to date ÷ planned effect for the whole Action term (operating profit). Clicking a progress value opens a read-only explanation: formula, monthly plan and measured actual, measurement source and baseline, excluded Individual Factors, share of the term elapsed and actual vs plan to date.
 - Planned effect originates from P-01; actual effect comes from measured accounting/indicator data and **excludes overlapping Individual Factors**.
 - AI provides status/assessment; users do not manually enter monetary effect.
 - Double-click Action row → **A-05**; click chat indicator → **C-03**.
@@ -457,7 +458,7 @@ A build is functionally aligned with this UI concept when the following can be d
 - [ ] A-02 charts, evidence-backed causes, Action proposals and Prev/Next preserve ordering.
 - [ ] P-01 calculates measurable planned effects and formulas, prevents saving non-measurable Actions, checks overlaps, generates proper IDs.
 - [ ] Authorized users adopt/reject/hold Actions with required fields, override notices, and immutable decision audit records.
-- [ ] Adopting an Action makes it appear in A-03; progress is editable by the owning organization; monetary effect is never entered manually.
+- [ ] Adopting an Action makes it appear in A-03; progress is calculated from measured effect and its calculation can be opened from A-03; neither progress nor monetary effect is entered manually.
 - [ ] A-03 and A-04 maintain coherent selected Metrics and reconcile Action plan/actual/outlook totals.
 - [ ] A-05 explains baseline, plan, actual and outlook and displays all change history.
 - [ ] Action chat is per-ID, permission-controlled, supports mentions/email/progress requests and writes to history.

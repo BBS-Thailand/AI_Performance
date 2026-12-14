@@ -285,7 +285,7 @@
         ? `<span class="tag ${r.a.execution_state === 'COMPLETED' ? 'ps-COMPLETED' : ''}">${esc(t('e_' + r.a.execution_state))}</span>`
         : `<span class="tag ps-${r.prog.ai_status}">${esc(t('ps_' + r.prog.ai_status))}</span>`);
       const body = rows.map((r) => `<tr class="main-row" tabindex="0" data-action="${r.a.action_id}"><td><span class="id">${r.a.action_id}</span></td><td>${A.actionName(r.a)}</td><td>${esc(A.orgName(r.a.owner_org_id))}</td>
-        <td class="nowrap">${esc(A.periodLabel(r.a.start_period_id))} – ${esc(A.periodLabel(r.a.end_period_id))}</td><td class="num">${r.prog ? r.prog.progress_pct : 0}%</td>
+        <td class="nowrap">${esc(A.periodLabel(r.a.start_period_id))} – ${esc(A.periodLabel(r.a.end_period_id))}</td><td class="num">${M.progressPct(r.a.action_id, state.periodId)}%</td>
         ${numCell(r.tot.planAnnual)}${numCell(r.tot.actualToDate, '', 2)}<td class="num"><b>${fmt(r.tot.outlookFY, 2)}</b></td>
         <td class="num ${toneOf('OP', r.tot.outlookVsPlan)}">${A.fmtSigned(r.tot.outlookVsPlan, 2)}</td><td class="nowrap">${status(r)}</td></tr>`).join('');
       const s = (k) => M.r2(rows.reduce((x, r) => x + r.tot[k], 0));

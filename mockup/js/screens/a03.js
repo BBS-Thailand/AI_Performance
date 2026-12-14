@@ -43,7 +43,7 @@
 
   function judgment(a, prog, bucket) {
     const { t, esc } = A;
-    const notStarted = (!prog || prog.progress_pct === 0) && a.start_period_id > A.state.periodId;
+    const notStarted = A.M.progressPct(a.action_id, A.state.periodId) === 0 && a.start_period_id > A.state.periodId;
     let tag;
     if (bucket === 'COMPLETED') tag = `<span class="tag ps-COMPLETED">${esc(t('ps_COMPLETED'))}</span>`;
     else if (notStarted) tag = `<span class="tag">${esc(t('e_NOT_STARTED'))}</span>`;
@@ -64,8 +64,6 @@
     const buckets = new Map(rel.map((a) => [a.action_id, M.actionBucket(a, state.periodId)]));
     const counts = Object.fromEntries(BUCKETS.map((b) => [b, rel.filter((a) => buckets.get(a.action_id) === b).length]));
     const shown = ui.status ? rel.filter((a) => buckets.get(a.action_id) === ui.status) : rel;
-    const latest = M.latestClosed();
-    const canEditMonth = state.periodId === latest;
     const pct = (v) => `${v}%`;
 
     const seg = (key, n, label) => `<button class="cnt ${ui.status === key ? 'on' : ''} cnt-${key || 'ALL'}" data-status="${key}">${esc(label)} <b>${n}</b></button>`;
@@ -77,16 +75,15 @@
       const prog = M.actionProgress(a.action_id, state.periodId);
       const bucket = buckets.get(a.action_id);
       const excl = [...new Set(M.actionExclusions(a.action_id).map((x) => x.factor_id))];
-      const editable = canEditMonth && A.canEditOrg(a.owner_org_id) && a.execution_state !== 'STOPPED';
       tot.plan += tt.planAnnual; tot.actual += tt.actualToDate; tot.outlook += tt.outlookFY; tot.mom += tt.momActual; tot.vs += tt.outlookVsPlan;
       const hasActual = M.effectRows(a.action_id, em).some((r) => r.period_id <= state.periodId && r.actual_effect !== null && r.actual_effect !== 0);
-      const p = prog ? prog.progress_pct : 0;
+      const p = M.progressPct(a.action_id, state.periodId);
       return `<tr class="main-row" tabindex="0" data-action="${a.action_id}">
           <td><span class="id">${a.action_id}</span>${state.orgId !== a.owner_org_id ? `<div class="faint small">${esc(A.orgName(a.owner_org_id))}</div>` : ''}</td>
           <td>${A.actionName(a)}</td>
           <td><span class="id">${a.point_id}</span></td>
           <td class="pcell">${periodBar(a, bucket)}</td>
-          <td class="num prog"><span>${pct(p)}</span>${editable ? `<button class="btn ghost small edit-prog" data-prog="${a.action_id}" title="${esc(t('update_progress'))}">✎</button>` : ''}
+          <td class="num prog"><button class="prog-link" data-prog="${a.action_id}" title="${esc(t('prog_calc_open'))}" aria-label="${esc(t('prog_calc_open'))} ${a.action_id}">${pct(p)} <span class="prog-i" aria-hidden="true">ⓘ</span></button>
             <div class="mini"><i style="width:${Math.min(100, p)}%"></i></div></td>
           <td class="num">${fmt(tt.planAnnual)}</td>
           <td class="num">${hasActual ? fmt(tt.actualToDate, 2) : '<span class="faint">—</span>'}</td>
@@ -130,63 +127,61 @@
             <th class="num">${esc(t('actual_lbl'))}</th><th class="num">${esc(t('col_outlook'))}</th><th>${esc(t('col_factors'))}</th><th>${esc(t('col_judgment'))}</th></tr></thead>
           <tbody>${body || `<tr><td colspan="10" class="muted">${esc(t('no_adopted_actions'))}</td></tr>`}${totalRows}</tbody>
         </table></div>
-        <p class="hint" style="margin-top:8px">${esc(t('board_note'))}${ui.range === 'HIST' && !ui.status && em ? ' ' + esc(t('board_total_note')) : ''}
-          ${canEditMonth ? '' : ' ' + esc(t('progress_locked', { month: A.periodLabel(latest) }))}</p>
+        <p class="hint" style="margin-top:8px">${esc(t('board_note'))}${ui.range === 'HIST' && !ui.status && em ? ' ' + esc(t('board_total_note')) : ''}</p>
       </div>`;
   }
 
-  /* ------------------------------------------------------- progress dialog */
+  /* ------------------------------------------------- progress calculation */
+  /** Read-only: shows how the calculated progress was built from measured data (no manual entry). */
   function progressDialog(actionId) {
-    const { t, esc, fmt, fmtSigned, M, state } = A;
+    const { t, esc, fmt, M, state } = A;
     const a = M.action(actionId);
-    const cur = M.actionProgress(actionId, state.periodId);
-    const start = cur ? cur.progress_pct : 0;
-    const before = M.forecastLive(a.owner_org_id, state.periodId, 'OP').landing;
-    const preview = (pct) => {
-      const rf = M.reforecast(actionId, state.periodId, pct);
-      const st = (s) => (s ? `<span class="tag ps-${s}">${esc(t('ps_' + s))}</span>` : '–');
-      const row = (k, v) => `<dt>${k}</dt><dd>${v}</dd>`;
-      return `<dl class="kv">${[
-        row(esc(t("expected_progress")), rf.expected + "%"),
-        row(esc(t("progress")), `${rf.oldPct}% → <b>${rf.newPct}%</b>`),
-        row(`${esc(t("col_outlook"))} (${esc(t("OP"))})`, `${fmt(rf.outlookOld, 2)} → <b>${fmt(rf.outlookNew, 2)}</b> <span class="${A.tone("OP", rf.delta)}">(${fmtSigned(rf.delta, 2)})</span>`),
-        row(esc(t("col_judgment")), `${st(rf.oldStatus)} → ${st(rf.status)}`),
-        row(esc(t("f01_landing_impact", { org: A.orgName(a.owner_org_id) })), `${fmt(before, 1)} → <b>${fmt(M.r2(before + rf.delta), 1)}</b>`),
-      ].join("")}</dl>`;
-    };
+    const c = M.progressCalc(actionId, state.periodId);
+    const prog = M.actionProgress(actionId, state.periodId);
+    const meas = M.actionMeasurement(actionId);
+    const excl = M.actionExclusions(actionId);
+    const exclIds = [...new Set(excl.map((x) => x.factor_id))];
+    const term = `${A.periodLabel(a.start_period_id)} – ${A.periodLabel(a.end_period_id)}`;
+    const row = (k, v) => `<dt>${k}</dt><dd>${v}</dd>`;
+    const months = c.months.map((r) => `<tr class="${r.closed ? '' : 'faint'}"><td>${esc(A.monthLabel(r.period_id))}</td>
+        <td class="num">${fmt(r.plan, 2)}</td><td class="num">${r.closed ? (r.actual === null ? '<span class="faint">—</span>' : fmt(r.actual, 2)) : `<span class="faint">${esc(t('prog_calc_open_month'))}</span>`}</td></tr>`).join('');
+    const status = prog ? `<span class="tag ps-${prog.ai_status}">${esc(t('ps_' + prog.ai_status))}</span>` : `<span class="tag">${esc(t('e_' + a.execution_state))}</span>`;
+    const source = meas ? [
+      row(esc(t('prog_calc_mode')), esc(meas.measurement_mode === 'PROXY' ? t('prog_calc_mode_PROXY') : t('prog_calc_mode_DIRECT'))),
+      row(esc(t('prog_calc_tables')), `<code>${esc(meas.source_tables || '–')}</code>${meas.source_filter ? `<div class="small muted">${esc(meas.source_filter)}</div>` : ''}`),
+      row(esc(t('prog_calc_baseline')), esc(meas.baseline_method || '–')),
+      row(esc(t('prog_calc_formula')), esc(meas.formula || '–')),
+      meas.proxy_indicator ? row(esc(t('prog_calc_proxy')), `${esc(meas.proxy_indicator)}${meas.proxy_reliability ? ` · ${esc(meas.proxy_reliability)}` : ''}`) : '',
+      row(esc(t('col_factors')), exclIds.length ? exclIds.map((x) => `<span class="tag warn">${esc(t('factor_excluded', { id: x }))}</span>`).join(' ') : '<span class="faint">—</span>'),
+    ].join('') : row(esc(t('prog_calc_tables')), `<span class="muted">${esc(t('prog_calc_no_meas'))}</span>`);
     A.openModal(`
-      <header><h3>${esc(t("update_progress"))} · <span class="id">${a.action_id}</span></h3><button class="btn ghost x" data-close>×</button></header>
+      <header><h3>${esc(t('prog_calc_title'))} · <span class="id">${a.action_id}</span></h3><button class="btn ghost x" data-close>×</button></header>
       <div class="body">
-        <p class="muted" style="margin-top:0">${A.actionName(a)} · ${esc(A.orgName(a.owner_org_id))} · ${esc(A.periodLabel(state.periodId))}</p>
-        <div class="form-grid">
-          <label for="pg-num">${esc(t("progress_pct"))}</label>
-          <div class="prog-in"><input id="pg-pct" type="range" min="0" max="100" step="5" value="${start}" aria-label="${esc(t("progress_pct"))}"><input id="pg-num" type="number" min="0" max="100" step="5" value="${start}"></div>
-          <label for="pg-note">${esc(t("progress_note"))}</label><textarea id="pg-note" rows="2"></textarea>
-        </div>
-        <h4 style="margin:14px 0 6px">${esc(t("reforecast_title"))} <span class="tag ai">${esc(t("ai_generated"))}</span></h4>
-        <div id="pg-preview">${preview(start)}</div>
-        <p class="hint">${esc(t("reforecast_rule"))}</p>
+        <p class="muted" style="margin-top:0">${A.actionName(a)} · ${esc(A.orgName(a.owner_org_id))} · ${esc(t('prog_calc_asof', { m: A.periodLabel(state.periodId) }))}</p>
+        <div class="prog-big"><b>${c.pct}%</b> <span class="tag ai">${esc(t('prog_calc_auto'))}</span>
+          <div class="mini"><i style="width:${Math.min(100, c.pct)}%"></i></div></div>
+        <h4 style="margin:14px 0 6px">① ${esc(t('prog_calc_formula_h'))}</h4>
+        <div class="prog-formula">${esc(t('prog_calc_formula_txt'))}<br>
+          <b>${fmt(c.actualToDate, 2)}</b> ÷ <b>${fmt(c.planTerm, 2)}</b> = <b>${c.pct}%</b> <span class="muted small">(${esc(t('OP'))}, ${esc(t('jpy_m'))})</span></div>
+        <h4 style="margin:14px 0 6px">② ${esc(t('prog_calc_months_h', { term }))}</h4>
+        <div class="table-wrap"><table class="grid-table compact">
+          <thead><tr><th>${esc(t('prog_calc_month'))}</th><th class="num">${esc(t('plan_lbl'))}</th><th class="num">${esc(t('prog_calc_actual'))}</th></tr></thead>
+          <tbody>${months}<tr class="total-row"><td>${esc(t('units_total'))}</td><td class="num">${fmt(c.planTerm, 2)}</td><td class="num">${fmt(c.actualToDate, 2)}</td></tr></tbody>
+        </table></div>
+        <h4 style="margin:14px 0 6px">③ ${esc(t('prog_calc_source_h'))}</h4>
+        <dl class="kv">${source}</dl>
+        <h4 style="margin:14px 0 6px">④ ${esc(t('prog_calc_pace_h'))}</h4>
+        <dl class="kv">${[
+          row(esc(t('prog_calc_elapsed')), `${c.monthsElapsed} / ${c.monthsTotal} ${esc(t('prog_calc_months_unit'))} = ${c.expected}%`),
+          row(esc(t('prog_calc_pace')), c.paceToDate === null ? '–' : `${fmt(c.actualToDate, 2)} ÷ ${fmt(c.planToDate, 2)} = <b>${c.paceToDate}%</b>`),
+          row(esc(t('col_judgment')), status),
+        ].join('')}</dl>
+        <p class="hint">${esc(t('prog_calc_note'))}</p>
       </div>
-      <footer><button class="btn" data-close>${esc(t("cancel"))}</button><button class="btn primary" id="pg-save" disabled>${esc(t("save"))}</button></footer>`, {
+      <footer><button class="btn" data-a05>${esc(t('scr_A05'))} ▶</button><button class="btn primary" data-close>${esc(t('close'))}</button></footer>`, {
       small: true,
       onMount(wrap, close) {
-        const rng = wrap.querySelector('#pg-pct'), num = wrap.querySelector('#pg-num'), save = wrap.querySelector('#pg-save');
-        const sync = (v) => {
-          const pct = Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
-          rng.value = pct; num.value = pct;
-          wrap.querySelector('#pg-preview').innerHTML = preview(pct);
-          save.disabled = pct === start;
-        };
-        rng.addEventListener('input', () => sync(rng.value));
-        num.addEventListener('input', () => sync(num.value));
-        save.addEventListener('click', () => {
-          const pct = Number(num.value);
-          const rf = A.updateProgress(actionId, pct, wrap.querySelector('#pg-note').value.trim());
-          if (!rf) return;
-          close();
-          A.toast(t('progress_saved', { id: actionId, a: fmt(rf.outlookOld, 2), b: fmt(rf.outlookNew, 2) }));
-          A.render();
-        });
+        wrap.querySelector('[data-a05]').addEventListener('click', () => { close(); A.go('A05', { actionId }); });
       },
     });
   }

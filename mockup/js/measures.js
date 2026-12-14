@@ -235,9 +235,36 @@
         progressPct: planAnnual ? Math.round((actualToDate / planAnnual) * 100) : 0,
       };
     };
-    M.actionProgress = (id, pid) => db.app_action_progress
-      .filter((p) => p.action_id === id && p.period_id <= pid)
-      .sort((a, b) => b.period_id - a.period_id)[0] || null;
+    /**
+     * Calculated progress (A-03): measured actual OP effect to date ÷ planned OP effect for the whole Action term.
+     * Nobody types progress; it follows the measured effect, so it moves only when the measurement job writes new
+     * actuals. Returns every input so A-03 can show where the number comes from. Never below 0; may exceed 100.
+     */
+    M.progressCalc = (id, pid) => {
+      const a = actionById.get(id);
+      const rows = M.effectRows(id, 'OP');
+      const planTerm = r2(sum(rows, (r) => r.planned_effect || 0));
+      const closed = rows.filter((r) => r.period_id <= pid);
+      const planToDate = r2(sum(closed, (r) => r.planned_effect || 0));
+      const actualToDate = r2(sum(closed, (r) => r.actual_effect || 0));
+      const pct = planTerm ? Math.max(0, Math.round((actualToDate / planTerm) * 100)) : 0;
+      const term = db.dim_fiscal_period.map((p) => p.period_id).filter((p) => p >= a.start_period_id && p <= a.end_period_id);
+      return {
+        pct, planTerm, planToDate, actualToDate,
+        paceToDate: planToDate ? Math.round((actualToDate / planToDate) * 100) : null,
+        monthsTotal: term.length, monthsElapsed: term.filter((p) => p <= pid).length,
+        expected: M.expectedProgress(a, pid),
+        months: rows.map((r) => ({ period_id: r.period_id, plan: r.planned_effect || 0, actual: r.period_id <= pid ? (r.actual_effect ?? null) : null, closed: r.period_id <= pid })),
+      };
+    };
+    M.progressPct = (id, pid) => M.progressCalc(id, pid).pct;
+    /** Latest AI assessment row up to pid (AI status, comment); progress_pct is replaced by the calculated value. */
+    M.actionProgress = (id, pid) => {
+      const row = db.app_action_progress
+        .filter((p) => p.action_id === id && p.period_id <= pid)
+        .sort((a, b) => b.period_id - a.period_id)[0];
+      return row ? { ...row, progress_pct: M.progressPct(id, pid) } : null;
+    };
     M.actionExclusions = (id) => db.app_action_factor_exclusion.filter((x) => x.action_id === id);
     M.boardActions = (orgId, pid, includeHistory) => db.app_action.filter((a) => {
       if (!inScope(a.owner_org_id, orgId) || !M.isOnBoard(a, pid)) return false;
@@ -293,36 +320,6 @@
       const term = db.dim_fiscal_period.map((p) => p.period_id).filter((p) => p >= a.start_period_id && p <= a.end_period_id);
       if (!term.length) return 0;
       return Math.round((term.filter((p) => p <= pid).length / term.length) * 100);
-    };
-    /**
-     * Simulated AI reforecast after a progress update (README §3.5: owner updates progress; money is never typed).
-     * Starting from the current outlook, each progress point moves the open-month outlook by 0.5% of the
-     * open-month plan (+10 points → +5% of plan), kept between 0 and 120% of plan, so a progress change
-     * always moves the outlook in the same direction. AI status compares year-end outlook with plan.
-     */
-    M.REFORECAST_WEIGHT = 0.5;
-    M.reforecast = (id, pid, newPct) => {
-      const a = actionById.get(id);
-      const cur = M.actionProgress(id, pid);
-      const oldPct = cur ? cur.progress_pct : 0;
-      const expected = M.expectedProgress(a, pid);
-      const open = M.effectRows(id, 'OP').filter((r) => r.period_id > pid);
-      const curOpen = sum(open, (r) => r.outlook_effect ?? 0);
-      const planOpen = sum(open, (r) => r.planned_effect || 0);
-      let newOpen = curOpen + planOpen * ((newPct - oldPct) / 100) * M.REFORECAST_WEIGHT;
-      const lo = Math.min(0, planOpen * 1.2), hi = Math.max(0, planOpen * 1.2);
-      newOpen = r2(Math.min(hi, Math.max(lo, newOpen)));
-      const tot = M.actionTotals(id, pid, 'OP');
-      const outlookNew = r2(tot.actualToDate + newOpen);
-      const ratio = tot.planAnnual ? outlookNew / tot.planAnnual : 1;
-      let status;
-      if (newPct >= 100) status = 'COMPLETED';
-      else if (newPct === oldPct && cur) status = cur.ai_status;
-      else if (ratio >= 0.9) status = tot.actualToDate > 0 && tot.actualToDate >= tot.planToDate ? 'EFFECTIVE' : 'ON_TRACK';
-      else if (ratio >= 0.7) status = 'DELAYED';
-      else status = 'AT_RISK';
-      return { oldPct, newPct, expected, curOpen, newOpen, planOpen, outlookOld: tot.outlookFY, outlookNew, delta: r2(outlookNew - tot.outlookFY),
-        oldStatus: cur ? cur.ai_status : null, status, scale: Math.abs(curOpen) > 0.001 ? newOpen / curOpen : null, planScale: planOpen ? newOpen / planOpen : 0 };
     };
     /** Unread messages in an Action thread for a user (app_chat_read.last_read_message_id). */
     M.chatUnread = (actionId, userId) => {
@@ -416,7 +413,7 @@
     };
     /** Adopted Actions that count in the Forecast (option 2). Stopped Actions keep only what they realized. */
     M.forecastActions = (orgId, pid) => M.boardActions(orgId, pid, true);
-    /** Action contribution for one month: measured actual (closed) or outlook reforecast from progress (open). */
+    /** Action contribution for one month: measured actual (closed) or outlook (open). */
     const actionMonth = (a, metric, p, pid) => {
       const r = M.effectRows(a.action_id, metric).find((x) => x.period_id === p);
       if (!r) return 0;

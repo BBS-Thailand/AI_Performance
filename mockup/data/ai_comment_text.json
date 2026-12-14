@@ -650,7 +650,7 @@
  {
   "comment_id": "CM-ASSESS-ACT-001-SL-A01-202705",
   "language_code": "en",
-  "text": "Status on track, progress 5%.",
+  "text": "Status on track, progress 0%.",
   "is_base": true,
   "translated_at": null,
   "reviewed_by": null
@@ -658,7 +658,7 @@
  {
   "comment_id": "CM-ASSESS-ACT-001-SL-A01-202705",
   "language_code": "ja",
-  "text": "状況：ON_TRACK、進捗5%。",
+  "text": "状況：ON_TRACK、進捗0%。",
   "is_base": false,
   "translated_at": "2027-07-03T00:00:00Z",
   "reviewed_by": null
@@ -826,7 +826,7 @@
  {
   "comment_id": "CM-ASSESS-ACT-001-OS-A01-202705",
   "language_code": "en",
-  "text": "Status on track, progress 5%.",
+  "text": "Status on track, progress 0%.",
   "is_base": true,
   "translated_at": null,
   "reviewed_by": null
@@ -834,7 +834,7 @@
  {
   "comment_id": "CM-ASSESS-ACT-001-OS-A01-202705",
   "language_code": "ja",
-  "text": "状況：ON_TRACK、進捗5%。",
+  "text": "状況：ON_TRACK、進捗0%。",
   "is_base": false,
   "translated_at": "2027-07-03T00:00:00Z",
   "reviewed_by": null
@@ -906,7 +906,7 @@
  {
   "comment_id": "CM-ASSESS-ACT-002-MF-A01-202705",
   "language_code": "en",
-  "text": "Status on track, progress 10%.",
+  "text": "Status on track, progress 0%.",
   "is_base": true,
   "translated_at": null,
   "reviewed_by": null
@@ -914,7 +914,7 @@
  {
   "comment_id": "CM-ASSESS-ACT-002-MF-A01-202705",
   "language_code": "ja",
-  "text": "状況：ON_TRACK、進捗10%。",
+  "text": "状況：ON_TRACK、進捗0%。",
   "is_base": false,
   "translated_at": "2027-07-03T00:00:00Z",
   "reviewed_by": null
@@ -1034,7 +1034,7 @@
  {
   "comment_id": "CM-ASSESS-ACT-003-OS-A01-202705",
   "language_code": "en",
-  "text": "Status on track, progress 5%.",
+  "text": "Status on track, progress 0%.",
   "is_base": true,
   "translated_at": null,
   "reviewed_by": null
@@ -1042,7 +1042,7 @@
  {
   "comment_id": "CM-ASSESS-ACT-003-OS-A01-202705",
   "language_code": "ja",
-  "text": "状況：ON_TRACK、進捗5%。",
+  "text": "状況：ON_TRACK、進捗0%。",
   "is_base": false,
   "translated_at": "2027-07-03T00:00:00Z",
   "reviewed_by": null
@@ -1114,7 +1114,7 @@
  {
   "comment_id": "CM-ASSESS-ACT-004-SL-A01-202704",
   "language_code": "en",
-  "text": "Status on track, progress 30%.",
+  "text": "Status on track, progress 23%.",
   "is_base": true,
   "translated_at": null,
   "reviewed_by": null
@@ -1122,7 +1122,7 @@
  {
   "comment_id": "CM-ASSESS-ACT-004-SL-A01-202704",
   "language_code": "ja",
-  "text": "状況：ON_TRACK、進捗30%。",
+  "text": "状況：ON_TRACK、進捗23%。",
   "is_base": false,
   "translated_at": "2027-07-03T00:00:00Z",
   "reviewed_by": null
@@ -1130,7 +1130,7 @@
  {
   "comment_id": "CM-ASSESS-ACT-004-SL-A01-202705",
   "language_code": "en",
-  "text": "Status effective, progress 65%.",
+  "text": "Status effective, progress 53%.",
   "is_base": true,
   "translated_at": null,
   "reviewed_by": null
@@ -1138,7 +1138,7 @@
  {
   "comment_id": "CM-ASSESS-ACT-004-SL-A01-202705",
   "language_code": "ja",
-  "text": "状況：EFFECTIVE、進捗65%。",
+  "text": "状況：EFFECTIVE、進捗53%。",
   "is_base": false,
   "translated_at": "2027-07-03T00:00:00Z",
   "reviewed_by": null
@@ -1210,7 +1210,7 @@
  {
   "comment_id": "CM-ASSESS-ACT-005-AD-U01-202705",
   "language_code": "en",
-  "text": "Status on track, progress 20%.",
+  "text": "Status on track, progress 4%.",
   "is_base": true,
   "translated_at": null,
   "reviewed_by": null
@@ -1218,7 +1218,7 @@
  {
   "comment_id": "CM-ASSESS-ACT-005-AD-U01-202705",
   "language_code": "ja",
-  "text": "状況：ON_TRACK、進捗20%。",
+  "text": "状況：ON_TRACK、進捗4%。",
   "is_base": false,
   "translated_at": "2027-07-03T00:00:00Z",
   "reviewed_by": null
