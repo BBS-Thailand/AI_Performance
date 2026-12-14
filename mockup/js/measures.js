@@ -330,8 +330,14 @@
         outlook: r.period_id > pid ? r2(level + sign * (r.outlook_effect ?? r.actual_effect ?? 0)) : null,
       }));
     };
-    /** A-03 count bucket = the calculated status (NOT_STARTED is counted only in the total). */
-    M.actionBucket = (a, pid) => M.actionStatus(a.action_id, pid);
+    /** A-03 count bucket from the calculated status: IN_PROGRESS / EFFECTIVE / DELAYED (incl. at risk) / COMPLETED. */
+    M.actionBucket = (a, pid) => {
+      const st = M.actionStatus(a.action_id, pid);
+      if (st === 'COMPLETED') return 'COMPLETED';
+      if (st === 'EFFECTIVE') return 'EFFECTIVE';
+      if (st === 'DELAYED' || st === 'AT_RISK') return 'DELAYED';
+      return 'IN_PROGRESS';
+    };
     /** Share of the Action term elapsed at the end of pid (0–100). */
     M.expectedProgress = (a, pid) => {
       const term = db.dim_fiscal_period.map((p) => p.period_id).filter((p) => p >= a.start_period_id && p <= a.end_period_id);

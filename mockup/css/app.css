@@ -263,9 +263,7 @@ table.grid-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .tag.sig-MEDIUM { background: var(--warn-soft); color: var(--warn); border-color: #f0d9a9; }
 .tag.sig-LOW { background: var(--surface-2); color: var(--muted); }
 .tag.ps-ON_TRACK, .tag.ps-EFFECTIVE, .tag.ps-COMPLETED { background: var(--good-soft); color: var(--good); border-color: #bfe3c9; }
-.tag.ps-EFFECTIVE { background: var(--good); color: #fff; border-color: var(--good); }
-.tag.ps-DELAYED { background: var(--warn-soft); color: #8a5a12; border-color: #f0d9a9; }
-.tag.ps-AT_RISK { background: var(--bad-soft); color: var(--bad); border-color: #f2c2cb; }
+.tag.ps-DELAYED, .tag.ps-AT_RISK { background: var(--warn-soft); color: var(--warn); border-color: #f0d9a9; }
 .grid-table.factors tr.off td { color: var(--faint); }
 .grid-table.factors tr.off td .id { color: var(--faint); }
 .infobox { background: var(--info-soft); color: #1d4f86; padding: 8px 12px; border-radius: 6px; margin-bottom: 12px; font-size: 12.5px; }
@@ -314,8 +312,7 @@ table.grid-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .counts .cnt:hover { background: var(--surface-2); }
 .counts .cnt.on { background: var(--accent-soft); color: var(--accent-ink); box-shadow: inset 0 -2px 0 var(--accent); }
 .counts .cnt-ALL { font-weight: 600; color: var(--text); }
-.counts .cnt-DELAYED b { color: var(--warn); }
-.counts .cnt-AT_RISK b { color: var(--bad); }
+.counts .cnt-DELAYED b { color: var(--bad); }
 .counts .cnt-sep { color: var(--border-strong); }
 .mcards .mcard { text-align: left; font: inherit; color: inherit; padding: 10px 14px; }
 .mcards .mcard .label { color: inherit; font-size: 13px; }
@@ -326,15 +323,14 @@ table.grid-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .grid-table.board td.pcell, .grid-table.board th.pcell { min-width: 150px; }
 .pbar { position: relative; height: 12px; background: var(--surface-2); border-radius: 3px; border: 1px solid var(--border); }
 .pbar i { position: absolute; top: 2px; bottom: 2px; border-radius: 2px; background: var(--fc-landing); }
-.pbar i.b-ON_TRACK, .pbar i.b-EFFECTIVE { background: #1d5ea8; }
-.pbar i.b-DELAYED { background: var(--warn); }
-.pbar i.b-AT_RISK { background: var(--bad); }
+.pbar i.b-IN_PROGRESS, .pbar i.b-EFFECTIVE { background: #1d5ea8; }
+.pbar i.b-DELAYED { background: var(--bad); }
 .pbar i.b-COMPLETED { background: var(--good); }
 .pbar i.b-wait { background: #b8bec6; }
 .pbar b { position: absolute; top: -5px; bottom: -5px; border-left: 1.5px dashed var(--bad); }
 td.prog { white-space: nowrap; }
-.grid-table.board .ptd { background: #f2f9f7; }
-.grid-table.board th.ptd { color: var(--accent-ink); }
+td.prog .mini { height: 3px; background: var(--border); border-radius: 2px; margin-top: 3px; }
+td.prog .mini i { display: block; height: 3px; background: #1d5ea8; border-radius: 2px; }
 td.prog .prog-link { border: 0; background: none; padding: 0; font: inherit; color: var(--accent-ink); cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
 td.prog .prog-link:hover, td.prog .prog-link:focus-visible { color: var(--accent); text-decoration-style: solid; }
 td.prog .prog-i { font-size: 11px; text-decoration: none; display: inline-block; }

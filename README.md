@@ -194,7 +194,7 @@ Example organization codes: `SL` Sales, `OS` Overseas Sales, `MF` Manufacturing,
 
 - An Action enters this board following adoption.
 - **Progress % is calculated, not entered:** measured actual effect to date ÷ planned effect for the whole Action term (operating profit). Clicking a progress value opens a read-only explanation with everything visible (no further links): progress bar with the plan-to-date mark, status with plan to date vs actual, the latest AI assessment and its source, the measurement source and baseline, excluded Individual Factors, and monthly plan / actual with a "to date" row.
-- **Status is calculated from the pace, not the full-year figure:** actual to date ÷ plan to date: ≥100% effective, 90–99% on track, 70–89% delayed, below 70% at risk; completed and not started are shown as such. The board shows two extra columns, **Plan to date** and **% of plan**, next to Actual; counts filter by these statuses.
+- **Status is calculated from the pace, not the full-year figure:** actual to date ÷ plan to date: ≥100% effective, 90–99% on track, 70–89% delayed, below 70% at risk; completed and not started are shown as such. The board layout is unchanged: the AI judgment column shows this status, and the counts group it as before (at risk counts as delayed).
 - Planned effect originates from P-01; actual effect comes from measured accounting/indicator data and **excludes overlapping Individual Factors**.
 - AI provides status/assessment; users do not manually enter monetary effect.
 - Double-click Action row → **A-05**; click chat indicator → **C-03**.

@@ -3,7 +3,7 @@
   'use strict';
   const A = window.App;
   const METRICS = ['REV', 'GP', 'SGA', 'OP'];
-  const BUCKETS = ['EFFECTIVE', 'ON_TRACK', 'DELAYED', 'AT_RISK', 'COMPLETED']; // calculated status (M.actionStatus)
+  const BUCKETS = ['IN_PROGRESS', 'EFFECTIVE', 'DELAYED', 'COMPLETED'];
   const ui = A.boardUi;
 
   /** Metric the effect columns use: OP when selected (slide 43), otherwise the first selected Metric. */
@@ -41,10 +41,14 @@
       <b style="left:${((cur + 0.5) / 12) * 100}%"></b></div>`;
   }
 
-  const statusTag = (st) => `<span class="tag ps-${st}">${A.esc(A.t('ps_' + st))}</span>`;
-  function judgment(a, bucket) {
+  function judgment(a, prog, bucket) {
     const { t, esc } = A;
-    const tag = statusTag(bucket);
+    const notStarted = A.M.progressPct(a.action_id, A.state.periodId) === 0 && a.start_period_id > A.state.periodId;
+    let tag;
+    if (bucket === 'COMPLETED') tag = `<span class="tag ps-COMPLETED">${esc(t('ps_COMPLETED'))}</span>`;
+    else if (notStarted) tag = `<span class="tag">${esc(t('e_NOT_STARTED'))}</span>`;
+    else if (prog) tag = `<span class="tag ps-${prog.ai_status}">${esc(t('ps_' + prog.ai_status))}</span>`;
+    else tag = `<span class="tag">${esc(t('e_' + a.execution_state))}</span>`;
     const chat = A.M.chatUnread(a.action_id, A.state.userId);
     const chatBtn = chat ? `<button class="chat-ind ${chat.unread ? 'unread' : ''}" data-chat="${a.action_id}" title="${esc(t('chat_unread'))}">💬${chat.unread ? `<b>${chat.unread}</b>` : ''}</button>` : '';
     return `${tag} ${chatBtn}`;
@@ -61,17 +65,17 @@
     const counts = Object.fromEntries(BUCKETS.map((b) => [b, rel.filter((a) => buckets.get(a.action_id) === b).length]));
     const shown = ui.status ? rel.filter((a) => buckets.get(a.action_id) === ui.status) : rel;
     const pct = (v) => `${v}%`;
-    const pctOfPlan = (act, ptd) => (Math.abs(ptd) > 0.0001 ? `${Math.round((act / ptd) * 100)}%` : '–');
 
     const seg = (key, n, label) => `<button class="cnt ${ui.status === key ? 'on' : ''} cnt-${key || 'ALL'}" data-status="${key}">${esc(label)} <b>${n}</b></button>`;
     const countsLine = [seg('', rel.length, t('cnt_ALL')), ...BUCKETS.map((b) => seg(b, counts[b], t('cnt_' + b)))].join('<span class="cnt-sep">|</span>');
 
-    const tot = { plan: 0, actual: 0, ptd: 0, outlook: 0, mom: 0, vs: 0 };
+    const tot = { plan: 0, actual: 0, outlook: 0, mom: 0, vs: 0 };
     const body = shown.map((a) => {
       const tt = M.actionTotals(a.action_id, state.periodId, em);
+      const prog = M.actionProgress(a.action_id, state.periodId);
       const bucket = buckets.get(a.action_id);
       const excl = [...new Set(M.actionExclusions(a.action_id).map((x) => x.factor_id))];
-      tot.plan += tt.planAnnual; tot.actual += tt.actualToDate; tot.ptd += tt.planToDate; tot.outlook += tt.outlookFY; tot.mom += tt.momActual; tot.vs += tt.outlookVsPlan;
+      tot.plan += tt.planAnnual; tot.actual += tt.actualToDate; tot.outlook += tt.outlookFY; tot.mom += tt.momActual; tot.vs += tt.outlookVsPlan;
       const hasActual = M.effectRows(a.action_id, em).some((r) => r.period_id <= state.periodId && r.actual_effect !== null && r.actual_effect !== 0);
       const p = M.progressPct(a.action_id, state.periodId);
       return `<tr class="main-row" tabindex="0" data-action="${a.action_id}">
@@ -80,26 +84,22 @@
           <td><span class="id">${a.point_id}</span></td>
           <td class="pcell">${periodBar(a, bucket)}</td>
           <td class="num prog"><button class="prog-link" data-prog="${a.action_id}" title="${esc(t('prog_calc_open'))}" aria-label="${esc(t('prog_calc_open'))} ${a.action_id}">${pct(p)} <span class="prog-i" aria-hidden="true">ⓘ</span></button>
-</td>
+            <div class="mini"><i style="width:${Math.min(100, p)}%"></i></div></td>
           <td class="num">${fmt(tt.planAnnual)}</td>
           <td class="num">${hasActual ? fmt(tt.actualToDate, 2) : '<span class="faint">—</span>'}</td>
-          <td class="num ptd">${fmt(tt.planToDate, 2)}</td>
-          <td class="num ptd"><b>${pctOfPlan(tt.actualToDate, tt.planToDate)}</b></td>
           <td class="num"><b>${fmt(tt.outlookFY, 2)}</b></td>
           <td>${excl.length ? excl.map((x) => `<span class="tag warn">${esc(t('factor_excluded', { id: x }))}</span>`).join(' ') : '<span class="faint">—</span>'}</td>
-          <td class="nowrap jcell">${judgment(a, bucket)}</td>
+          <td class="nowrap jcell">${judgment(a, prog, bucket)}</td>
         </tr>
         <tr class="sub-row" data-action-sub="${a.action_id}">
           <td></td><td class="sub-label">└ ${esc(t('sub_mom_init'))}</td><td colspan="4"></td>
           <td class="num ${A.tone(em, tt.momActual)}">${hasActual || tt.momActual ? fmtSigned(tt.momActual, 2) : '<span class="faint">—</span>'}</td>
-          <td class="ptd"></td><td class="ptd"></td>
           <td class="num ${A.tone(em, tt.outlookVsPlan)}">${fmtSigned(tt.outlookVsPlan, 2)}</td><td colspan="2"></td></tr>`;
     }).join('');
     const totalRows = shown.length ? `<tr class="other-row total-row"><td colspan="5">${esc(t('units_total'))} (${shown.length})</td>
-        <td class="num">${fmt(M.r2(tot.plan))}</td><td class="num">${fmt(M.r2(tot.actual), 2)}</td>
-        <td class="num ptd">${fmt(M.r2(tot.ptd), 2)}</td><td class="num ptd">${pctOfPlan(tot.actual, tot.ptd)}</td><td class="num"><b>${fmt(M.r2(tot.outlook), 2)}</b></td><td colspan="2"></td></tr>
+        <td class="num">${fmt(M.r2(tot.plan))}</td><td class="num">${fmt(M.r2(tot.actual), 2)}</td><td class="num"><b>${fmt(M.r2(tot.outlook), 2)}</b></td><td colspan="2"></td></tr>
       <tr class="other-row"><td colspan="6" class="sub-label">└ ${esc(t('sub_mom_init'))}</td>
-        <td class="num ${A.tone(em, tot.mom)}">${fmtSigned(M.r2(tot.mom), 2)}</td><td class="ptd"></td><td class="ptd"></td><td class="num ${A.tone(em, tot.vs)}">${fmtSigned(M.r2(tot.vs), 2)}</td><td colspan="2"></td></tr>` : '';
+        <td class="num ${A.tone(em, tot.mom)}">${fmtSigned(M.r2(tot.mom), 2)}</td><td class="num ${A.tone(em, tot.vs)}">${fmtSigned(M.r2(tot.vs), 2)}</td><td colspan="2"></td></tr>` : '';
     const metricsTxt = ui.metrics.map((m) => t(m)).join(t('and_sep'));
     const opt = (v, label) => `<option value="${v}" ${ui.range === v ? 'selected' : ''}>${esc(label)}</option>`;
 
@@ -124,15 +124,15 @@
         <div class="table-wrap"><table class="grid-table board">
           <thead><tr><th>${esc(t('action_id'))}</th><th>${esc(t('action_name'))}</th><th>${esc(t('col_point'))}</th>
             <th class="pcell">${esc(t('col_period'))}</th><th class="num">${esc(t('progress'))}</th><th class="num">${esc(t('plan_lbl'))}</th>
-            <th class="num">${esc(t('actual_lbl'))}</th><th class="num ptd">${esc(t('col_plan_to_date'))}</th><th class="num ptd">${esc(t('col_pct_of_plan'))}</th>
-            <th class="num">${esc(t('col_outlook'))}</th><th>${esc(t('col_factors'))}</th><th>${esc(t('col_status'))}</th></tr></thead>
-          <tbody>${body || `<tr><td colspan="12" class="muted">${esc(t('no_adopted_actions'))}</td></tr>`}${totalRows}</tbody>
+            <th class="num">${esc(t('actual_lbl'))}</th><th class="num">${esc(t('col_outlook'))}</th><th>${esc(t('col_factors'))}</th><th>${esc(t('col_judgment'))}</th></tr></thead>
+          <tbody>${body || `<tr><td colspan="10" class="muted">${esc(t('no_adopted_actions'))}</td></tr>`}${totalRows}</tbody>
         </table></div>
         <p class="hint" style="margin-top:8px">${esc(t('board_note'))}${ui.range === 'HIST' && !ui.status && em ? ' ' + esc(t('board_total_note')) : ''}</p>
       </div>`;
   }
 
   /* ------------------------------------------------- progress calculation */
+  const statusTag = (st) => `<span class="tag ps-${st}">${A.esc(A.t('ps_' + st))}</span>`;
   /**
    * Read-only explanation of one Action's progress and status: progress = actual ÷ whole-Action plan; status = actual ÷
    * plan to date (M.actionStatus); the AI line is the latest AI assessment, with its month. Everything is visible here.
