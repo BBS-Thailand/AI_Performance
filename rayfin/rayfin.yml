@@ -42,3 +42,6 @@ connectors:
     version: "1"
     operations:
       - name: executeQuery
+secrets:
+  - name: ANTHROPIC_API_KEY
+    description: "Claude API key for the AI chat function"
