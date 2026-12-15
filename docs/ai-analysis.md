@@ -38,7 +38,7 @@ doc_content (company documents from SharePoint) ──┤
 | Figures in text | Every number in titles, causes and summaries must exist in the data or documents sent to Claude (years and integers ≤ 12 excepted) |
 | Causes | Per department, with a sub-filter (impact calculated by code) and optionally an evidence row (quantity / price / FX / yield change, calculated by code) |
 | Model | `MODEL` parameter, default Claude Opus 5.5; tokens stored in `ai_run` |
-| Key | `get_claude_key()` reads the parameter cell for now; switch to Key Vault there |
+| Key | `get_claude_key()` reads the secret `KEY_SECRET_NAME` from Azure Key Vault `KEY_VAULT_URL` (`notebookutils.credentials.getSecret`) as the person running the notebook, or the schedule owner; that identity needs **Key Vault Secrets User** (or a Get-secrets policy). `DRY_RUN = True` checks the key can be read without calling Claude. `CLAUDE_API_KEY` is a test override only; keep it empty |
 | Re-run | Running a period again replaces that period's output |
 
 ## Tables written (lh_aims)
