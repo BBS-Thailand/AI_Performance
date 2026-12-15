@@ -46,6 +46,9 @@ const EMPTY_IN_AI_MODE = [
   'app_forecast_version_line', 'app_forecast_version_monthly',
 ];
 const MODE_KEY = 'aims.dataMode';
+/** The choice is kept for the browser tab: when Fabric reloads the app (e.g. while a new version is deployed or the
+ * session is refreshed), it opens straight in the chosen data instead of asking again. */
+const SESSION_KEY = 'aims.dataMode.tab';
 
 /* Fallback connection values from rayfin/.deployments.json at build time (all public: the publishable key is
  * designed for browser code). The deployed rayfin.config.json, when present, overrides them. */
@@ -61,7 +64,7 @@ const css = `
 #aims-live h2{margin:0;font-size:17px}#aims-live p{margin:0}#aims-live .err{color:#b3263a;white-space:pre-wrap;word-break:break-word}
 #aims-live .row{display:flex;gap:8px;flex-wrap:wrap}#aims-live button{font:inherit;padding:7px 14px;border-radius:6px;border:1px solid #c5ced6;background:#fff;cursor:pointer}
 #aims-live button.primary{background:#0f6cbd;border-color:#0f6cbd;color:#fff}
-#aims-badge{position:fixed;left:10px;bottom:10px;z-index:9998;font:12px/1.4 system-ui,"Segoe UI",sans-serif;padding:4px 9px;border-radius:999px;background:#e2f3ef;color:#0b5e50;border:1px solid #9fd8c9;cursor:default}
+#aims-badge{position:fixed;left:10px;bottom:10px;z-index:9998;font:12px/1.4 system-ui,"Segoe UI",sans-serif;padding:4px 9px;border-radius:999px;background:#e2f3ef;color:#0b5e50;border:1px solid #9fd8c9;cursor:pointer}
 #aims-badge.mock{background:#fbefe1;color:#8a4a0c;border-color:#efc999}`;
 function ui() {
   let el = document.getElementById('aims-live');
@@ -90,8 +93,16 @@ function show(title, message, { error, buttons = [] } = {}) {
 function hide() { document.getElementById('aims-live')?.remove(); }
 function badge(text, title, mock) {
   let b = document.getElementById('aims-badge');
-  if (!b) { b = document.createElement('div'); b.id = 'aims-badge'; document.body.appendChild(b); }
-  b.textContent = text; b.title = title; b.className = mock ? 'mock' : '';
+  if (!b) {
+    b = document.createElement('div'); b.id = 'aims-badge'; document.body.appendChild(b);
+    // Click: choose the data again (the choice is otherwise kept for this browser tab, see SESSION_KEY)
+    b.addEventListener('click', () => {
+      if (!window.AimsLive.mode || !confirm('Choose the data again (AI analysis or Simulated)? The page reloads.')) return;
+      try { sessionStorage.removeItem(SESSION_KEY); } catch (e) { /* storage unavailable */ }
+      location.reload();
+    });
+  }
+  b.textContent = text; b.title = title + (window.AimsLive && window.AimsLive.mode ? '\n\nClick to choose the data again.' : ''); b.className = mock ? 'mock' : '';
 }
 const message = (e) => (e && e.message) || String(e || 'Unknown error');
 
@@ -195,18 +206,21 @@ function exposeApi(client) {
 }
 
 /* ------------------------------------------------------------------ boot */
-const remember = (mode) => { try { localStorage.setItem(MODE_KEY, mode); } catch (e) { /* storage unavailable */ } };
-const lastMode = () => { try { return localStorage.getItem(MODE_KEY); } catch (e) { return null; } };
+const remember = (mode) => {
+  try { localStorage.setItem(MODE_KEY, mode); sessionStorage.setItem(SESSION_KEY, mode); } catch (e) { /* storage unavailable */ }
+};
+const tabMode = () => { try { return sessionStorage.getItem(SESSION_KEY); } catch (e) { return null; } };
 
 async function loadAi(client, startApp) {
   exposeApi(client);
   show('Loading AI analysis…', 'Reading the financial tables and the AI analysis from the sm_aims semantic model.');
   const db = window.MOCK_DB;
+  const missing = [];   // optional AI tables that could not be read (shown in the badge, so a missing table is visible)
   let live;
   try {
     live = await loadTables(client, db, [...LIVE_TABLES, ...AI_TABLES.filter((t) => !AI_TABLES_OPTIONAL.includes(t))]);
     for (const t of AI_TABLES_OPTIONAL) {
-      try { Object.assign(live, await loadTables(client, db, [t])); } catch (e) { live[t] = []; } // not in sm_aims yet
+      try { Object.assign(live, await loadTables(client, db, [t])); } catch (e) { live[t] = []; missing.push(`${t}: ${message(e)}`); }
     }
   } catch (e) {
     const ai = AI_TABLES.some((t) => message(e).startsWith(`${t}:`));
@@ -222,7 +236,7 @@ async function loadAi(client, startApp) {
     `Financial tables and AI analysis from the sm_aims semantic model (fact_financial ${live.fact_financial.length} rows).\n` +
     (runs.length ? `AI analysis available for: ${periods.join(', ')} (latest run ${runs[0].run_id}, model ${runs[0].model_name}).` : 'No successful AI run yet: run notebook 04.') +
     `\nAI-proposed Actions: ${live.app_action.length}. Decisions, chats, Factors and forecast versions start empty in this mode ` +
-    '(decisions are not saved yet).');
+    '(decisions are not saved yet).' + (missing.length ? `\nNot loaded:\n${missing.join('\n')}` : ''));
   hide();
   startApp();
   loadDocs(client);
@@ -234,15 +248,20 @@ function startSimulated(startApp, { client, reason } = {}) {
   badge('Data: simulated', reason ? `Simulated data (${reason})` : 'Simulated data (mock files, as on GitHub Pages)', true);
   startApp();
 }
-/** Signed in: let the user pick the data. The last choice is the highlighted default. */
+/** Signed in: let the user pick the data. AI analysis is always the first, highlighted choice.
+ * Already chosen in this tab: open that data directly. */
 function choose(client, startApp, fail) {
+  const kept = tabMode();
+  const forget = () => { try { sessionStorage.removeItem(SESSION_KEY); } catch (e) { /* storage unavailable */ } };
+  if (kept === 'ai') { loadAi(client, startApp).catch((e) => { forget(); fail('Could not load the AI analysis', e); }); return; }
+  if (kept === 'simulated') { startSimulated(startApp, { client }); return; }
   const ai = ['AI analysis', async () => {
     remember('ai');
-    try { await loadAi(client, startApp); } catch (e) { fail('Could not load the AI analysis', e); }
-  }, lastMode() !== 'simulated'];
-  const sim = ['Simulated data', () => { remember('simulated'); startSimulated(startApp, { client }); }, lastMode() === 'simulated'];
-  show('Which data?', 'AI analysis: figures from Fabric and the analysis written by the AI (notebook 04). '
-    + 'Simulated: the demo data with pre-written Insights, Actions and chats.', { buttons: lastMode() === 'simulated' ? [sim, ai] : [ai, sim] });
+    try { await loadAi(client, startApp); } catch (e) { forget(); fail('Could not load the AI analysis', e); }
+  }, true];
+  const sim = ['Simulated data', () => { remember('simulated'); startSimulated(startApp, { client }); }, false];
+  show('Which data?', 'AI analysis: your company figures, analysed by AI. '
+    + 'Simulated: demo data with sample Insights, Actions and chats.', { buttons: [ai, sim] });
 }
 
 async function boot(startApp) {
