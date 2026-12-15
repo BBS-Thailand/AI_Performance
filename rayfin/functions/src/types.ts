@@ -22,11 +22,15 @@ export type AppFunctionsSchema = {
     output: { used: number; limit: null | number; myUsed: number; periodStart: string };
   };
   recordUsage: {
-    input: { feature: string; calls: { model: string; requestId?: undefined | string; inputTokens: number; outputTokens: number; cacheWriteTokens?: undefined | number; cacheReadTokens?: undefined | number }[] };
+    input: { feature: string; calls: { model: string; requestId?: undefined | string; inputTokens: number; outputTokens: number; cacheWriteTokens?: undefined | number; cacheReadTokens?: undefined | number; recorded?: undefined | false | true }[] };
     output: { used: number; limit: null | number; myUsed: number; periodStart: string };
   };
+  askClaude: {
+    input: { request: { feature: string; model: string; system: string; messages: string; tools?: undefined | string; maxTokens: number } };
+    output: { message: string; call: { model: string; requestId?: undefined | string; inputTokens: number; outputTokens: number; cacheWriteTokens?: undefined | number; cacheReadTokens?: undefined | number; recorded?: undefined | false | true }; usage: { used: number; limit: null | number; myUsed: number; periodStart: string } };
+  };
   saveChatTurn: {
-    input: { turn: { threadId?: undefined | string; question: string; answer: string; context: string; sources: string; apiMessages: string; model: string; calls: { model: string; requestId?: undefined | string; inputTokens: number; outputTokens: number; cacheWriteTokens?: undefined | number; cacheReadTokens?: undefined | number }[] } };
+    input: { turn: { threadId?: undefined | string; question: string; answer: string; context: string; sources: string; apiMessages: string; model: string; calls: { model: string; requestId?: undefined | string; inputTokens: number; outputTokens: number; cacheWriteTokens?: undefined | number; cacheReadTokens?: undefined | number; recorded?: undefined | false | true }[] } };
     output: { threadId: string; messageId: number; usage: { used: number; limit: null | number; myUsed: number; periodStart: string } };
   };
   listChatThreads: {
