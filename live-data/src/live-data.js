@@ -93,13 +93,26 @@ function badge(text, title, mock) {
 const message = (e) => (e && e.message) || String(e || 'Unknown error');
 
 /* ------------------------------------------------------------------ Rayfin client */
+/**
+ * Local testing only: on localhost / 127.0.0.1, `?live=1&functions=http://localhost:7071` sends the app-function calls to
+ * the local Functions host started by `npx rayfin dev functions apply` instead of the deployed app. Ignored on any
+ * other host, so the deployed app always uses its own functions.
+ */
+function localFunctionsUrl() {
+  if (!/^(localhost|127\.0\.0\.1)$/i.test(location.hostname)) return undefined;
+  const u = new URLSearchParams(location.search).get('functions');
+  return u && /^http:\/\/(localhost|127\.0\.0\.1):\d{2,5}\/?$/i.test(u) ? u.replace(/\/$/, '') : undefined;
+}
+
 async function createClient() {
   const resolved = await resolveRayfinConfig({ apiUrl: DEFAULTS.apiUrl, publishableKey: DEFAULTS.publishableKey,
     workspaceId: DEFAULTS.workspaceId, itemId: DEFAULTS.itemId, portalUrl: DEFAULTS.portalUrl, tenantId: DEFAULTS.tenantId });
   const { baseUrl, publishableKey, runtimeConfig } = resolved;
   if (!baseUrl || !publishableKey) throw new Error('The Rayfin backend URL or publishable key is missing.');
+  const functionsBaseUrl = localFunctionsUrl();
+  if (functionsBaseUrl) console.info(`App functions: local host ${functionsBaseUrl} (testing)`);
   const client = RayfinClient.create({
-    baseUrl, publishableKey, runtimeConfig,
+    baseUrl, publishableKey, runtimeConfig, functionsBaseUrl,
     auth: browserSession(),
     services: {
       connectors: connectorsService({
@@ -187,6 +200,8 @@ function exposeApi(client) {
     listChatThreads: () => f.listChatThreads.invoke(),
     getChatThread: (threadId) => f.getChatThread.invoke({ threadId }),
     deleteChatThread: (threadId) => f.deleteChatThread.invoke({ threadId }),
+    // One Claude call with the app's key (Phase B); see mockup/js/chat.js callClaude.
+    askClaude: (request) => f.askClaude.invoke({ request }),
   };
   window.dispatchEvent(new Event('aims:api-ready'));
 }

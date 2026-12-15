@@ -1,15 +1,20 @@
 /**
  * AIMS app functions: token usage and C-01 AI chat history, stored in the Fabric SQL database (see config.ts).
  *
- * Phase A: the browser still calls Claude itself and sends the usage numbers here afterwards. The numbers are
- * therefore only as trustworthy as the browser; Phase B moves the Claude call into a function.
+ * Phase B: askClaude makes each Claude call with the app's key (the Rayfin secret ANTHROPIC_API_KEY, never sent to the
+ * browser), checks the monthly quota first and records the usage itself. The browser keeps the C-01 tool loop: it runs
+ * the tools on data it read as the signed-in user (so row-level security applies) and sends the results back here.
+ * Calls made in the browser with a user's own key (Phase A, the stand-alone mockup) are still reported by the browser.
  *
  * Every function connects as the app identity, so each one filters by the caller (ctx.user.id) itself:
  * a user only ever reads or changes their own chat threads.
  */
 import { UserDataFunctions, AudienceType, type RayfinContext } from '@microsoft/fabric-user-data-functions';
 import sql from 'mssql';
-import { SQL_SERVER, SQL_DATABASE, THREAD_LIST_LIMIT } from './config.js';
+import Anthropic from '@anthropic-ai/sdk';
+import {
+  SQL_SERVER, SQL_DATABASE, THREAD_LIST_LIMIT, AI_MODELS, AI_MAX_TOKENS, AI_MAX_REQUEST_CHARS, AI_TIMEOUT_MS,
+} from './config.js';
 
 const udf = new UserDataFunctions();
 
@@ -25,7 +30,21 @@ export type UsageCall = {
   outputTokens: number;
   cacheWriteTokens?: number;
   cacheReadTokens?: number;
+  recorded?: boolean;     // true: askClaude already stored this call (saveChatTurn only links it to the message)
 };
+
+/** One Claude call for askClaude. The JSON fields are passed through to the Messages API as they are. */
+export type ClaudeRequest = {
+  feature: string;        // ai_chat | action_chat | translate
+  model: string;
+  system: string;
+  messages: string;       // JSON: the Messages API `messages` list
+  tools?: string;         // JSON: the Messages API `tools` list (C-01 only)
+  maxTokens: number;
+};
+
+/** Claude's reply (JSON: id, model, role, content, stop_reason, usage), the stored call and this month's usage. */
+export type ClaudeResult = { message: string; call: UsageCall; usage: UsageSummary };
 
 /** This month's usage for the usage bar. `limit` is null when no quota is set. */
 export type UsageSummary = {
@@ -122,6 +141,28 @@ async function insertCalls(
   }
 }
 
+/**
+ * Stores the calls of a C-01 turn against its message. Calls askClaude already stored (same user and request id) are
+ * only linked, so they are not counted twice; any other call is inserted.
+ */
+async function storeTurnCalls(tx: sql.Transaction, userId: string, calls: UsageCall[], threadId: string, messageId: number): Promise<void> {
+  const fresh: UsageCall[] = [];
+  for (const c of calls) {
+    if (c.recorded && c.requestId) {
+      const r = await new sql.Request(tx)
+        .input('user_id', sql.NVarChar(200), userId)
+        .input('request_id', sql.NVarChar(100), clip(c.requestId, 100))
+        .input('conversation_id', sql.NVarChar(100), threadId)
+        .input('message_id', sql.BigInt, messageId)
+        .query(`UPDATE dbo.token_usage SET conversation_id = @conversation_id, message_id = @message_id
+          WHERE user_id = @user_id AND request_id = @request_id`);
+      if (r.rowsAffected[0] > 0) continue;
+    }
+    fresh.push(c);
+  }
+  await insertCalls(tx, userId, 'ai_chat', fresh, threadId, messageId);
+}
+
 /** Usage counts every token Claude billed: input, output, cache writes and cache reads, for the current UTC month. */
 async function readUsage(pool: sql.ConnectionPool, userId: string): Promise<UsageSummary> {
   const r = await pool.request()
@@ -155,16 +196,94 @@ udf.func('recordUsage', async (
   feature: string, calls: UsageCall[], ctx: RayfinContext<Record<string, any>, AudienceType.Sql>,
 ): Promise<UsageSummary> => {
   if (!FEATURES.includes(feature)) throw new Error(`Unknown feature: ${feature}`);
-  checkCalls(calls);
+  const fresh = checkCalls(calls).filter((c) => !c.recorded); // askClaude already stored the others
   return withDb(ctx, async (pool) => {
+    if (fresh.length) {
+      const tx = new sql.Transaction(pool);
+      await tx.begin();
+      try {
+        await insertCalls(tx, ctx.user.id, feature, fresh, null, null);
+        await tx.commit();
+      } catch (e) { await tx.rollback(); throw e; }
+    }
+    return readUsage(pool, ctx.user.id);
+  });
+}, []);
+
+/**
+ * One Claude call with the app's key. Errors start with a code the browser turns into a message in the user's
+ * language: AI_NO_KEY, AI_KEY_REJECTED, AI_QUOTA, AI_RATE_LIMIT, AI_OVERLOADED, AI_TOO_LONG, AI_ERROR.
+ * A call that fails is not billed by Anthropic, so only successful calls are recorded.
+ */
+udf.func('askClaude', async (
+  request: ClaudeRequest, ctx: RayfinContext<Record<string, any>, AudienceType.Sql>,
+): Promise<ClaudeResult> => {
+  const r = request || ({} as ClaudeRequest);
+  if (!FEATURES.includes(r.feature)) throw new Error(`AI_ERROR: Unknown feature: ${r.feature}`);
+  if (!AI_MODELS.includes(r.model)) throw new Error(`AI_ERROR: Model not allowed: ${r.model}`);
+  const size = String(r.system ?? '').length + String(r.messages ?? '').length + String(r.tools ?? '').length;
+  if (size > AI_MAX_REQUEST_CHARS) throw new Error('AI_TOO_LONG: The conversation is too long. Start a new chat.');
+  const list = (json: string | undefined, name: string): unknown[] => {
+    let v: unknown;
+    try { v = JSON.parse(json || ''); } catch { throw new Error(`AI_ERROR: ${name} is not valid JSON.`); }
+    if (!Array.isArray(v)) throw new Error(`AI_ERROR: ${name} must be a list.`);
+    return v;
+  };
+  const messages = list(r.messages, 'messages');
+  if (!messages.length) throw new Error('AI_ERROR: messages is empty.');
+  const tools = r.tools ? list(r.tools, 'tools') : undefined;
+  const maxTokens = Math.min(Math.max(int(r.maxTokens), 1), AI_MAX_TOKENS);
+
+  let apiKey = '';
+  try { apiKey = String(ctx.Secrets.ANTHROPIC_API_KEY || ''); } catch { apiKey = ''; }
+  if (!apiKey) throw new Error('AI_NO_KEY: The secret ANTHROPIC_API_KEY is not set for this app (rayfin secret set ANTHROPIC_API_KEY).');
+
+  const userId = ctx.user.id;
+  // Quota first. The connection is closed while Claude answers, which can take a minute.
+  const before = await withDb(ctx, (pool) => readUsage(pool, userId));
+  if (before.limit != null && before.used >= before.limit) throw new Error('AI_QUOTA: The monthly token limit has been reached.');
+
+  const body: Record<string, unknown> = { model: r.model, max_tokens: maxTokens, system: String(r.system ?? ''), messages };
+  if (tools) body.tools = tools;
+  if (r.model === 'claude-haiku-5-5') body.thinking = { type: 'disabled' }; // quick answers; other models keep their default
+
+  const client = new Anthropic({ apiKey, maxRetries: 0, timeout: AI_TIMEOUT_MS });
+  let msg: Anthropic.Message;
+  try {
+    // Streamed on the server so long answers do not hit HTTP timeouts; the browser gets the whole reply at once.
+    msg = await client.messages.stream(body as unknown as Anthropic.MessageStreamParams).finalMessage();
+  } catch (e) {
+    if (e instanceof Anthropic.APIError) {
+      const s = e.status;
+      if (s === 401 || s === 403) throw new Error('AI_KEY_REJECTED: Anthropic rejected the app\'s API key.');
+      if (s === 429) throw new Error('AI_RATE_LIMIT: Too many requests to Claude. Wait a moment and try again.');
+      if (s === 529 || s === 503) throw new Error('AI_OVERLOADED: Claude is busy. Try again in a moment.');
+      throw new Error(`AI_ERROR: Claude API error ${s ?? ''}: ${e.message}`);
+    }
+    throw new Error(`AI_ERROR: ${e instanceof Error ? e.message : String(e)}`);
+  }
+
+  const u = msg.usage;
+  const call: UsageCall = {
+    model: msg.model || r.model,
+    requestId: msg.id,
+    inputTokens: u.input_tokens || 0,
+    outputTokens: u.output_tokens || 0,
+    cacheWriteTokens: u.cache_creation_input_tokens || 0,
+    cacheReadTokens: u.cache_read_input_tokens || 0,
+    recorded: true,
+  };
+  const usage = await withDb(ctx, async (pool) => {
     const tx = new sql.Transaction(pool);
     await tx.begin();
     try {
-      await insertCalls(tx, ctx.user.id, feature, calls, null, null);
+      await insertCalls(tx, userId, r.feature, [call], null, null);
       await tx.commit();
     } catch (e) { await tx.rollback(); throw e; }
-    return readUsage(pool, ctx.user.id);
+    return readUsage(pool, userId);
   });
+  const message = JSON.stringify({ id: msg.id, model: msg.model, role: msg.role, content: msg.content, stop_reason: msg.stop_reason, usage: msg.usage });
+  return { message, call, usage };
 }, []);
 
 /** Saves one C-01 question and answer (creating the thread on the first question) with the usage it caused. */
@@ -212,7 +331,7 @@ udf.func('saveChatTurn', async (
       };
       await insertMessage('user', turn.question, {});
       const messageId = await insertMessage('assistant', turn.answer, { sources: turn.sources, apiMessages: turn.apiMessages, model: turn.model });
-      await insertCalls(tx, userId, 'ai_chat', calls, threadId, messageId);
+      await storeTurnCalls(tx, userId, calls, threadId, messageId);
       await tx.commit();
       saved = { threadId, messageId };
     } catch (e) { await tx.rollback(); throw e; }

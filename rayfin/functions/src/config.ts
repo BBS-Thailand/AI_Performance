@@ -13,3 +13,13 @@ export const SQL_DATABASE = 'ai_usage_db-3d21dcb7-bfe3-48c0-9710-a55b5bd370d4';
 
 /** Most chat threads listed in the history menu. */
 export const THREAD_LIST_LIMIT = 30;
+
+/* askClaude (Phase B): limits on what the browser may ask the app's Claude key to do. */
+/** Models the app may call; keep in step with PROVIDERS in mockup/js/chat.js. */
+export const AI_MODELS = ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5'];
+/** Most output tokens per call (the chat asks for 1,024–2,048). */
+export const AI_MAX_TOKENS = 4096;
+/** Most characters in one request (system prompt + conversation + tools). */
+export const AI_MAX_REQUEST_CHARS = 1_500_000;
+/** How long one Claude call may take. Fabric stops a function call after 250 seconds. */
+export const AI_TIMEOUT_MS = 200_000;
