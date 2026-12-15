@@ -32,12 +32,15 @@ const ROW_LIMIT = 200000;            // guard: a larger result fails with 'overf
 const PARALLEL = 4;
 
 /** AI output written by notebook 04 (fabric/notebooks/04_ai_monthly_analysis.ipynb) and added to sm_aims. */
-const AI_TABLES = ['ai_run', 'app_point', 'app_point_impact_snapshot', 'app_point_cause', 'ai_comment', 'ai_comment_text'];
-/** Simulated tables that hang off the simulated Insights. In the AI analysis mode they start empty, so nothing simulated
- * mixes with the real analysis (Actions come from the AI in a later step; decisions will be stored in the SQL database). */
+const AI_TABLES = ['ai_run', 'app_point', 'app_point_impact_snapshot', 'app_point_cause', 'ai_comment', 'ai_comment_text',
+  'app_action', 'app_action_target_metric', 'app_action_effect_monthly', 'app_action_measurement'];
+/** Added later than the others: an older sm_aims without them still loads (the Actions then start empty). */
+const AI_TABLES_OPTIONAL = ['app_action', 'app_action_target_metric', 'app_action_effect_monthly', 'app_action_measurement'];
+/** Simulated tables that hang off the simulated Insights and Actions. In the AI analysis mode they start empty, so nothing
+ * simulated mixes with the real analysis. The Actions themselves are proposed by the AI (notebook 04, AI_TABLES); decisions
+ * on them are kept in the page only until they are stored in the SQL database. */
 const EMPTY_IN_AI_MODE = [
-  'app_action', 'app_action_decision', 'app_action_effect_monthly', 'app_action_factor_exclusion', 'app_action_measurement',
-  'app_action_progress', 'app_action_target_metric', 'app_chat_thread', 'app_chat_message', 'app_chat_message_text',
+  'app_action_decision', 'app_action_factor_exclusion', 'app_action_progress', 'app_chat_thread', 'app_chat_message', 'app_chat_message_text',
   'app_chat_participant', 'app_chat_read', 'app_notification', 'app_audit_event', 'app_factor', 'app_factor_amount',
   'app_factor_org', 'app_forecast_factor_selection', 'app_forecast_version', 'app_forecast_version_action',
   'app_forecast_version_line', 'app_forecast_version_monthly',
@@ -201,7 +204,10 @@ async function loadAi(client, startApp) {
   const db = window.MOCK_DB;
   let live;
   try {
-    live = await loadTables(client, db, [...LIVE_TABLES, ...AI_TABLES]);
+    live = await loadTables(client, db, [...LIVE_TABLES, ...AI_TABLES.filter((t) => !AI_TABLES_OPTIONAL.includes(t))]);
+    for (const t of AI_TABLES_OPTIONAL) {
+      try { Object.assign(live, await loadTables(client, db, [t])); } catch (e) { live[t] = []; } // not in sm_aims yet
+    }
   } catch (e) {
     const ai = AI_TABLES.some((t) => message(e).startsWith(`${t}:`));
     throw new Error(message(e) + (ai ? '\n(Are the AI tables in sm_aims? Run notebook 04 to the end; its last step adds them.)' : ''));
@@ -215,7 +221,8 @@ async function loadAi(client, startApp) {
   badge(`Data: AI analysis · sm_aims`,
     `Financial tables and AI analysis from the sm_aims semantic model (fact_financial ${live.fact_financial.length} rows).\n` +
     (runs.length ? `AI analysis available for: ${periods.join(', ')} (latest run ${runs[0].run_id}, model ${runs[0].model_name}).` : 'No successful AI run yet: run notebook 04.') +
-    '\nActions, chats, Factors and forecast versions start empty in this mode.');
+    `\nAI-proposed Actions: ${live.app_action.length}. Decisions, chats, Factors and forecast versions start empty in this mode ` +
+    '(decisions are not saved yet).');
   hide();
   startApp();
   loadDocs(client);
