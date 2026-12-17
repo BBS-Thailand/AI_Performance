@@ -32,13 +32,19 @@
     set key(v) { ssSet('key', v || null); },
   };
   const modelName = (id) => PROVIDERS.flatMap((p) => p.models).find((m) => m.id === id)?.name || id;
+  /** On the Fabric app host the app's own key is used through the askClaude function (Phase B); no key is typed here. */
+  const serverAi = () => !!(window.AimsLive && window.AimsLive.api && window.AimsLive.api.askClaude);
+  /** Real AI answers are possible: the app's key (Fabric) or a key typed into this tab (stand-alone mockup). */
+  const aiReady = () => serverAi() || !!settings.key;
 
   /** AI settings bar (provider · model · API key) shared by C-03 and the C-01 panel; one key serves both. */
   function aiBarHtml() {
     const { esc } = A;
     const s = settings;
     const prov = PROVIDERS.find((p) => p.id === s.provider) || PROVIDERS[0];
-    const keyState = s.key
+    const keyState = serverAi()
+      ? `<span class="tag ps-ON_TRACK">✓ ${esc(t('c3_key_app'))}</span>`
+      : s.key
       ? `<span class="tag ps-ON_TRACK">✓ ${esc(t('c3_key_set'))}</span> <button class="linkbtn" data-key-clear>${esc(t('c3_key_clear'))}</button>`
       : `<input type="password" data-ai-key placeholder="${esc(t('c3_key_ph'))}" autocomplete="off" spellcheck="false" aria-label="${esc(t('c3_key'))}"><button class="btn small" data-key-save>${esc(t('c3_key_save'))}</button>`;
     return `<div class="c3-aibar">
@@ -46,7 +52,7 @@
       <label class="ctl">${esc(t('c3_provider'))} <select data-ai-provider>${PROVIDERS.map((p) => `<option value="${p.id}" ${p.id === prov.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
       <label class="ctl">${esc(t('c3_model'))} <select data-ai-model>${prov.models.map((m) => `<option value="${m.id}" ${m.id === s.model ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
       <span class="ctl">${esc(t('c3_key'))} ${keyState}</span>
-      <span class="hint c3-keyhint">${esc(s.key ? t('c3_key_hint_set') : t('c3_key_hint'))}</span>
+      <span class="hint c3-keyhint">${esc(serverAi() ? t('c3_key_hint_app') : s.key ? t('c3_key_hint_set') : t('c3_key_hint'))}</span>
     </div>`;
   }
   /** Wire the bar inside root. before(): save unsent text before the page re-renders. */
@@ -365,6 +371,65 @@
   let sdkPromise = null;
   const loadSdk = () => (sdkPromise = sdkPromise || import(SDK_URL).then((mod) => mod.default || mod.Anthropic).catch((e) => { sdkPromise = null; throw e; }));
 
+  const fatal = (message) => Object.assign(new Error(message), { fatal: true });
+  /** askClaude errors start with a code (rayfin/functions/src/function_app.ts); show them in the user's language. */
+  function serverError(e) {
+    const m = (e && e.message) || String(e);
+    if (/AI_NO_KEY|AI_KEY_REJECTED/.test(m)) return t('c3_err_app_key');
+    if (/AI_QUOTA/.test(m)) return t('us_blocked');
+    if (/AI_RATE_LIMIT/.test(m)) return t('c3_err_rate');
+    if (/AI_OVERLOADED/.test(m)) return t('c3_err_busy');
+    if (/AI_TOO_LONG/.test(m)) return t('c3_err_long');
+    const code = m.match(/AI_ERROR: ?(.*)/);
+    return code ? code[1].replace(/["}\]\\]+$/, '') : m;
+  }
+
+  /**
+   * One Claude call. body: Messages API request (model, max_tokens, system, messages, tools?).
+   * On the Fabric app host it goes through the askClaude function: the app's key stays on the server, which checks the
+   * quota and records the usage, and the reply arrives in one piece. Anywhere else the browser calls Claude with the key
+   * typed into this tab and streams the text. onText(snapshot) gets the text so far.
+   * Resolves { msg, call } (call: the usage row; recorded=true when the server already stored it).
+   * Errors are readable; fatal=true means do not retry (a failed tool-input parse in the browser is not fatal).
+   */
+  async function callClaude(feature, body, onText) {
+    if (serverAi()) {
+      let res;
+      try {
+        res = await window.AimsLive.api.askClaude({
+          feature, model: body.model, system: body.system, messages: JSON.stringify(body.messages),
+          tools: body.tools ? JSON.stringify(body.tools) : undefined, maxTokens: body.max_tokens,
+        });
+      } catch (e) { throw fatal(serverError(e)); }
+      const msg = JSON.parse(res.message);
+      if (res.usage) A.Usage.set(res.usage);
+      if (onText) onText(msg.content.filter((b) => b.type === 'text').map((b) => b.text).join(''));
+      return { msg, call: { ...res.call, recorded: true } };
+    }
+    let Anthropic;
+    try { Anthropic = await loadSdk(); } catch (e) { throw fatal(t('c3_err_sdk')); }
+    const client = new Anthropic({ apiKey: settings.key, dangerouslyAllowBrowser: true });
+    const req = { ...body };
+    if (req.model === 'claude-haiku-5-5') req.thinking = { type: 'disabled' }; // quick answers; other models keep their default
+    try {
+      let msg;
+      if (onText) {
+        const stream = client.messages.stream(req);
+        stream.on('text', (_d, snap) => onText(snap));
+        msg = await stream.finalMessage();
+      } else {
+        msg = await client.messages.create(req);
+      }
+      return { msg, call: A.Usage.callFrom(msg, req.model) };
+    } catch (e) {
+      if (e && e.status === 401) throw fatal(t('c3_err_key'));
+      if (e && e.status === 429) throw fatal(t('c3_err_rate'));
+      const err = new Error(e && e.message ? e.message : String(e));
+      if (Anthropic.APIError && e instanceof Anthropic.APIError) err.fatal = true;
+      throw err;
+    }
+  }
+
   /** Numbers in an AI answer that are not in the Action data (rule 2 check, flagged on the posted answer for everyone). */
   function unknownNumbers(answer, context) {
     const strip = (s) => String(s).replace(/\b(?:ACT|IS|FV|FC|EV|MS|TH)-[\w-]+/g, ' ').replace(/\b\d{4}-\d{2}-\d{2}\b/g, ' ').replace(/\b\d{1,2}[/:]\d{1,2}\b/g, ' ').replace(/\b(?:FY)?20\d{2}\b/g, ' ');
@@ -401,36 +466,24 @@
   async function ask(actionId, kind, question, onText) {
     const context = actionContext(actionId);
     const lang = A.state.lang;
-    if (!settings.key) {
+    if (!aiReady()) {
       const text = demoReply(kind, actionId);
       for (let i = 0; i <= text.length; i += 6) { onText(text.slice(0, i)); await new Promise((r) => setTimeout(r, 12)); }
       onText(text);
       return { text, model: null, demo: true, unknown: [] };
     }
     if (A.Usage.overLimit()) throw new Error(t('us_blocked'));
-    let Anthropic;
-    try { Anthropic = await loadSdk(); } catch (e) { throw new Error(t('c3_err_sdk')); }
-    const client = new Anthropic({ apiKey: settings.key, dangerouslyAllowBrowser: true });
     const model = settings.model;
     const body = {
       model, max_tokens: 1024,
       system: systemPrompt(kind, lang) + '\n\nACTION DATA\n' + context,
       messages: [{ role: 'user', content: `${question || (kind === 'SUMMARY' ? 'Summarize this Action.' : 'Draft my next reply.')}\n[Reply in ${langLabel(lang)}.]` }],
     };
-    if (model === 'claude-haiku-5-5') body.thinking = { type: 'disabled' }; // quick chat replies; other models keep their default
-    try {
-      const stream = client.messages.stream(body);
-      stream.on('text', (_d, snap) => onText(snap));
-      const final = await stream.finalMessage();
-      A.Usage.record('action_chat', [A.Usage.callFrom(final, model)]);
-      if (final.stop_reason === 'refusal') throw new Error(t('c3_err_refusal'));
-      const text = final.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
-      return { text, model, demo: false, unknown: unknownNumbers(text, context) };
-    } catch (e) {
-      if (e && e.status === 401) throw new Error(t('c3_err_key'));
-      if (e && e.status === 429) throw new Error(t('c3_err_rate'));
-      throw new Error(e && e.message ? e.message : String(e));
-    }
+    const { msg: final, call } = await callClaude('action_chat', body, onText);
+    A.Usage.record('action_chat', [call]); // skipped when the server already recorded it
+    if (final.stop_reason === 'refusal') throw new Error(t('c3_err_refusal'));
+    const text = final.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
+    return { text, model, demo: false, unknown: unknownNumbers(text, context) };
   }
 
   /* =========================================================== translation */
@@ -439,28 +492,59 @@
   async function translate(msg, lang) {
     const hit = storedTranslation(msg.message_id, lang);
     if (hit) return hit.body;
-    if (!settings.key) throw new Error(t('c3_tr_needs_key'));
+    if (!aiReady()) throw new Error(t('c3_tr_needs_key'));
     if (A.Usage.overLimit()) throw new Error(t('us_blocked'));
-    const Anthropic = await loadSdk().catch(() => { throw new Error(t('c3_err_sdk')); });
-    const client = new Anthropic({ apiKey: settings.key, dangerouslyAllowBrowser: true });
     const body = { model: settings.model, max_tokens: 1024,
       system: `Translate the chat message into ${langLabel(lang)}. Keep names, IDs, numbers and @mentions unchanged. Output only the translation.`,
       messages: [{ role: 'user', content: msg.body }] };
-    if (settings.model === 'claude-haiku-5-5') body.thinking = { type: 'disabled' };
-    try {
-      const res = await client.messages.create(body);
-      A.Usage.record('translate', [A.Usage.callFrom(res, body.model)]);
-      const text = res.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
-      translations().push({ message_id: msg.message_id, language_code: lang, body: text, translated_by: 'AI', translated_at: A.nowIso() });
-      return text;
-    } catch (e) {
-      if (e && e.status === 401) throw new Error(t('c3_err_key'));
-      throw new Error(e && e.message ? e.message : String(e));
-    }
+    const { msg: res, call } = await callClaude('translate', body);
+    A.Usage.record('translate', [call]); // skipped when the server already recorded it
+    const text = res.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
+    translations().push({ message_id: msg.message_id, language_code: lang, body: text, translated_by: 'AI', translated_at: A.nowIso() });
+    return text;
   }
 
   A.Chat = {
-    PROVIDERS, settings, modelName, aiBarHtml, bindAiBar, loadSdk, LANG_EN, langLabel, langRule, unknownNumbers, thread, messages, participants, isParticipant, canManage, canStart, candidates, parseMentions,
+    PROVIDERS, settings, modelName, aiBarHtml, bindAiBar, loadSdk, serverAi, aiReady, callClaude, LANG_EN, langLabel, langRule, unknownNumbers, thread, messages, participants, isParticipant, canManage, canStart, candidates, parseMentions,
     post, startThread, addParticipant, removeParticipant, markRead, bellHtml, chatsHtml, myChats,emailPreview, ask, translate, storedTranslation, actionContext, firstName, fmtWhen,
   };
+
+  // Phase B (app key through the askClaude function): texts for the key bar and the server's error codes.
+  I18N.add({
+    en: {
+      c3_key_app: 'App key in use', c3_key_hint_app: 'The app calls Claude with its own key, kept on the server. Nothing to set here.',
+      c3_err_app_key: 'The app\'s Claude key is missing or was rejected. Ask the app administrator.',
+      c3_err_busy: 'Claude is busy right now. Try again in a moment.', c3_err_long: 'This conversation is too long. Start a new chat.',
+    },
+    ja: {
+      c3_key_app: 'アプリのキーを使用中', c3_key_hint_app: 'アプリはサーバーに保管された専用キーでClaudeを呼び出します。ここでの設定は不要です。',
+      c3_err_app_key: 'アプリのClaudeキーが未設定か、拒否されました。アプリ管理者に連絡してください。',
+      c3_err_busy: 'Claudeが混み合っています。しばらくしてから再試行してください。', c3_err_long: '会話が長すぎます。新しいチャットを開始してください。',
+    },
+    th: {
+      c3_key_app: 'ใช้ key ของแอป', c3_key_hint_app: 'แอปเรียก Claude ด้วย key ของแอปที่เก็บไว้บนเซิร์ฟเวอร์ ไม่ต้องตั้งค่าที่นี่',
+      c3_err_app_key: 'ไม่พบ Claude key ของแอปหรือ key ถูกปฏิเสธ กรุณาติดต่อผู้ดูแลแอป',
+      c3_err_busy: 'Claude ไม่ว่างในขณะนี้ โปรดลองอีกครั้งในอีกสักครู่', c3_err_long: 'บทสนทนายาวเกินไป กรุณาเริ่มแชทใหม่',
+    },
+    'zh-Hans': {
+      c3_key_app: '正在使用应用密钥', c3_key_hint_app: '应用使用保存在服务器上的自有密钥调用Claude，此处无需设置。',
+      c3_err_app_key: '应用的Claude密钥未设置或被拒绝。请联系应用管理员。',
+      c3_err_busy: 'Claude当前繁忙，请稍后重试。', c3_err_long: '对话过长，请开始新的聊天。',
+    },
+    'zh-Hant': {
+      c3_key_app: '正在使用應用程式金鑰', c3_key_hint_app: '應用程式使用保存在伺服器上的自有金鑰呼叫Claude，此處無需設定。',
+      c3_err_app_key: '應用程式的Claude金鑰未設定或遭拒絕。請聯絡應用程式管理員。',
+      c3_err_busy: 'Claude目前忙碌中，請稍後再試。', c3_err_long: '對話過長，請開始新的聊天。',
+    },
+    id: {
+      c3_key_app: 'Kunci aplikasi digunakan', c3_key_hint_app: 'Aplikasi memanggil Claude dengan kuncinya sendiri yang disimpan di server. Tidak perlu diatur di sini.',
+      c3_err_app_key: 'Kunci Claude aplikasi tidak ada atau ditolak. Hubungi administrator aplikasi.',
+      c3_err_busy: 'Claude sedang sibuk. Coba lagi sebentar lagi.', c3_err_long: 'Percakapan ini terlalu panjang. Mulai obrolan baru.',
+    },
+    vi: {
+      c3_key_app: 'Đang dùng khóa của ứng dụng', c3_key_hint_app: 'Ứng dụng gọi Claude bằng khóa riêng được lưu trên máy chủ. Không cần đặt ở đây.',
+      c3_err_app_key: 'Khóa Claude của ứng dụng chưa được đặt hoặc bị từ chối. Hãy liên hệ quản trị viên ứng dụng.',
+      c3_err_busy: 'Claude đang bận. Vui lòng thử lại sau giây lát.', c3_err_long: 'Cuộc trò chuyện quá dài. Hãy bắt đầu cuộc trò chuyện mới.',
+    },
+  });
 })();

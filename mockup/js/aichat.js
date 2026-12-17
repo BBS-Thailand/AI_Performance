@@ -407,31 +407,24 @@
   }
 
   async function askAi(conv, turn, rerender, update) {
-    let Anthropic;
-    try { Anthropic = await C().loadSdk(); } catch (e) { throw new Error(t('c3_err_sdk')); }
-    const settings = C().settings;
-    const client = new Anthropic({ apiKey: settings.key, dangerouslyAllowBrowser: true });
-    const model = settings.model;
+    const model = C().settings.model;
     turn.model = model;
     const msgs = [...conv.history, { role: 'user', content: `${contextLine()}\n${turn.q}` }];
     const toolText = [];
     const said = []; // text written alongside tool calls: the model sometimes puts its answer there and ends with an empty message
     let jsonRetries = 0;
     for (let step = 0; step < MAX_STEPS; step++) {
+      // In Fabric this goes through the askClaude function (app key, server-side usage); see chat.js callClaude.
       const body = { model, max_tokens: 2048, system: systemPrompt(A.state.lang), tools: TOOLS, messages: msgs };
-      if (model === 'claude-haiku-5-5') body.thinking = { type: 'disabled' }; // quick answers; other models keep their default
       turn.text = '';
       let msg;
       try {
-        const stream = client.messages.stream(body);
-        stream.on('text', (_d, snap) => { turn.text = snap; update(); });
-        msg = await stream.finalMessage();
-        turn.calls.push(A.Usage.callFrom(msg, model)); // every API call is billed, tool rounds included
+        const res = await C().callClaude('ai_chat', body, (snap) => { turn.text = snap; update(); });
+        msg = res.msg;
+        turn.calls.push(res.call); // every API call is billed, tool rounds included
         jsonRetries = 0;
       } catch (e) {
-        if (e && e.status === 401) throw new Error(t('c3_err_key'));
-        if (e && e.status === 429) throw new Error(t('c3_err_rate'));
-        if ((Anthropic.APIError && e instanceof Anthropic.APIError) || jsonRetries++ >= 2) throw new Error(e && e.message ? e.message : String(e));
+        if (e.fatal || jsonRetries++ >= 2) throw new Error(e && e.message ? e.message : String(e));
         continue; // a tool input that could not be parsed at all: re-issue the turn
       }
       if (msg.stop_reason === 'refusal') throw new Error(t('c3_err_refusal'));
@@ -735,7 +728,7 @@
     const conv = cur();
     const turns = conv.turns.map(turnHtml).join('');
     const sugg = conv.busy ? '' : `<div class="ac-sugg"><div class="hint">${esc(t('ac_suggest'))}</div>${suggestions().map((s) => `<button class="chip" data-ac-sugg="${s.id}">${esc(s.q)}</button>`).join('')}</div>`;
-    const keyNote = C().settings.key ? '' : `<p class="hint">${esc(t('ac_needs_key'))}</p>`;
+    const keyNote = C().aiReady() ? '' : `<p class="hint">${esc(t('ac_needs_key'))}</p>`;
     const histBtn = api() && !size.wide ? `<button class="btn small ghost ${conv.showHistory ? 'on' : ''}" data-ac-hist aria-pressed="${conv.showHistory}">${esc(t('ac_hist'))}</button>` : '';
     // Full screen: saved chats sit in a sidebar (like Claude); side panel: behind the History button.
     const showHist = conv.showHistory && !size.wide;
@@ -784,8 +777,8 @@
       if (el) { el.textContent = turn.text; scrollDown(); }
     };
     try {
-      if (C().settings.key && A.Usage.overLimit()) throw new Error(t('us_blocked'));
-      if (!C().settings.key) {
+      if (C().aiReady() && A.Usage.overLimit()) throw new Error(t('us_blocked'));
+      if (!C().aiReady()) {
         if (!suggestionId) throw new Error(t('ac_needs_key'));
         const text = demoAnswer(suggestionId, turn);
         turn.demo = true;

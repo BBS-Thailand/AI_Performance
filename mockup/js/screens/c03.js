@@ -220,7 +220,7 @@
    */
   async function runAi(root, kind, question) {
     const id = local.actionId;
-    const p = { id: `P${++local.seq}`, kind, question, text: '', status: 'streaming', demo: !C().settings.key, model: C().settings.model, unknown: [] };
+    const p = { id: `P${++local.seq}`, kind, question, text: '', status: 'streaming', demo: !C().aiReady(), model: C().settings.model, unknown: [] };
     const uid = A.state.userId; // the requester, even if the demo user is switched while the AI writes
     const me = mine(uid);
     const bucket = kind === 'DRAFT' ? me.privates : me.pending;

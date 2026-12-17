@@ -2,7 +2,8 @@
  * Usage is stored in the Fabric SQL database through the app functions (rayfin/functions), which
  * live-data.js exposes as window.AimsLive.api once the user is signed in on the Fabric app host.
  * Anywhere else (local files, simulated data) there is no API: nothing is recorded and the bar is hidden.
- * Phase A: the browser still calls Claude itself, so the quota is checked here before asking (advisory). */
+ * Phase B: on the Fabric app host Claude is called through the askClaude function, which checks the quota and records
+ * each call itself (those calls carry recorded=true and are not sent again). The quota check here is advisory only. */
 (function () {
   'use strict';
   const A = window.App;
@@ -40,8 +41,9 @@
 
   /** Records calls that are not saved with a C-01 chat turn (C-03 Action chat, translation, failed C-01 turns). */
   async function record(feature, calls) {
-    if (!available() || !calls || !calls.length) return;
-    try { set(await api().recordUsage(feature, calls)); } catch (e) { console.warn('Token usage not recorded:', e); }
+    const fresh = (calls || []).filter((c) => c && !c.recorded); // askClaude already stored the others
+    if (!available() || !fresh.length) return;
+    try { set(await api().recordUsage(feature, fresh)); } catch (e) { console.warn('Token usage not recorded:', e); }
   }
 
   const overLimit = () => !!(state.summary && state.summary.limit != null && state.summary.used >= state.summary.limit);
