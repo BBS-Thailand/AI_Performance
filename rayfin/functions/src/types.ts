@@ -45,4 +45,12 @@ export type AppFunctionsSchema = {
     input: { threadId: string };
     output: boolean;
   };
+  saveActionDecision: {
+    input: { input: { runId: string; actionId: string; decision: string; reason?: undefined | string; holdUntilPeriodId?: undefined | number; periodId: number; decidedBy: string; appDecidedAt?: undefined | string } };
+    output: { decisionId: number; runId: string; actionId: string; decision: string; reason: null | string; holdUntilPeriodId: null | number; periodId: number; decidedBy: string; appDecidedAt: null | string; createdAt: string };
+  };
+  listActionDecisions: {
+    input: { runIds: string[] };
+    output: { decisionId: number; runId: string; actionId: string; decision: string; reason: null | string; holdUntilPeriodId: null | number; periodId: number; decidedBy: string; appDecidedAt: null | string; createdAt: string }[];
+  };
 };
