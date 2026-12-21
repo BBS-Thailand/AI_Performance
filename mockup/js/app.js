@@ -293,11 +293,12 @@
   const aiMode = () => !!(root.AimsLive && root.AimsLive.mode === 'ai');
   /** AI analysis mode: did notebook 04 analyse this month? */
   const aiAnalysed = (pid) => db.ai_run.some((r) => r.as_of_period_id === pid && r.status === 'SUCCEEDED');
-  function audit(resourceId, eventType, newValue, actorType = 'USER') {
+  function audit(resourceId, eventType, newValue, actorType = 'USER', actorId = state.userId, at = nowIso()) {
     db.app_audit_event.push({ event_id: `AE-L${db.app_audit_event.length + 1}`, resource_type: 'action', resource_id: resourceId, actor_type: actorType,
-      actor_id: actorType === 'USER' ? state.userId : null, event_type: eventType, old_value: null, new_value: newValue, occurred_at: nowIso() });
+      actor_id: actorType === 'USER' ? actorId : null, event_type: eventType, old_value: null, new_value: newValue, occurred_at: at });
   }
-  /** Adopt / Reject / Hold / Cancel adoption. Mirrors a User Data Function with server-side checks. */
+  /** Adopt / Reject / Hold / Cancel adoption. Mirrors a User Data Function with server-side checks.
+   *  In the AI analysis mode the decision is also stored in the app database (saveDecision), so it survives a reload. */
   function decide(actionId, decision, { reason = null, holdUntil = null } = {}) {
     const a = M.action(actionId);
     if (!canDecide(a)) { toast(t('no_permission'), true); return false; }
@@ -307,15 +308,25 @@
       const tot = M.actionTotals(actionId, state.periodId, 'OP');
       if (Math.abs(tot.actualToDate) > 0.0001) { toast(t('cannot_cancel'), true); return false; }
     }
+    const opts = { reason, holdUntil, periodId: state.periodId, by: state.userId, at: nowIso() };
+    applyDecision(a, decision, opts);
+    rebuild();
+    saveDecision(a, decision, opts);
+    return true;
+  }
+
+  /** Applies one decision to the data in the page: decision log, Action state, outlook, audit, override notice.
+   *  decide() uses it for a click; replayDecisions() for the decisions saved in the app database (quiet: no toasts). */
+  function applyDecision(a, decision, { reason = null, holdUntil = null, periodId, by, at, id = null, quiet = false }) {
+    const actionId = a.action_id;
     const prev = M.actionDecisions(actionId).slice(-1)[0];
-    const id = `DC-L${db.app_action_decision.length + 1}`;
-    db.app_action_decision.push({ decision_id: id, action_id: actionId, decision, reason, hold_until_period_id: holdUntil, decided_by: state.userId, decided_at: nowIso(),
-      overrides_decision_id: prev && prev.decided_by !== state.userId ? prev.decision_id : null });
-    a.latest_decider = state.userId; a.latest_decided_at = nowIso();
+    db.app_action_decision.push({ decision_id: id || `DC-L${db.app_action_decision.length + 1}`, action_id: actionId, decision, reason,
+      hold_until_period_id: holdUntil, decided_by: by, decided_at: at, overrides_decision_id: prev && prev.decided_by !== by ? prev.decision_id : null });
+    a.latest_decider = by; a.latest_decided_at = at;
     if (decision === 'ADOPT') {
       a.decision_state = 'ADOPTED';
-      a.adopted_period_id = state.periodId;
-      a.execution_state = a.start_period_id <= state.periodId ? 'IN_PROGRESS' : 'NOT_STARTED';
+      a.adopted_period_id = periodId;
+      a.execution_state = a.start_period_id <= periodId ? 'IN_PROGRESS' : 'NOT_STARTED';
       // Outlook starts equal to plan; actuals for closed months are measured (0 until the next measurement run).
       db.app_action_effect_monthly.filter((e) => e.action_id === actionId).forEach((e) => {
         if (M.period(e.period_id).is_closed) { e.actual_effect = 0; e.outlook_effect = null; } else { e.outlook_effect = e.planned_effect; e.actual_effect = null; }
@@ -326,17 +337,41 @@
       a.decision_state = 'PROPOSED'; a.adopted_period_id = null; a.execution_state = 'NOT_STARTED';
       db.app_action_effect_monthly.filter((e) => e.action_id === actionId).forEach((e) => { e.actual_effect = null; e.outlook_effect = null; });
     }
-    audit(actionId, `DECISION_${decision}`, reason || (holdUntil ? `hold until ${holdUntil}` : decision));
+    audit(actionId, `DECISION_${decision}`, reason || (holdUntil ? `hold until ${holdUntil}` : decision), 'USER', by, at);
     // Override by a different (higher-level) user → system notice in the Action chat (C-03), if someone has started one.
-    if (prev && prev.decided_by !== state.userId) {
+    if (prev && prev.decided_by !== by) {
       const th = db.app_chat_thread.find((x) => x.action_id === actionId);
       if (th) db.app_chat_message.push({ message_id: `MS-L${db.app_chat_message.length + 1}`, thread_id: th.thread_id, author_id: null, message_type: 'SYSTEM',
-        body: `Decision by ${userName(prev.decided_by)} (${prev.decision}) was overridden: ${decision} by ${userName(state.userId)}.${reason ? ' Reason: ' + reason : ''}`,
-        mentions: prev.decided_by, email_notified: true, due_date: null, sent_at: nowIso() });
-      if (th) toast(t('override_notice'));
+        body: `Decision by ${userName(prev.decided_by)} (${prev.decision}) was overridden: ${decision} by ${userName(by)}.${reason ? ' Reason: ' + reason : ''}`,
+        mentions: prev.decided_by, email_notified: true, due_date: null, sent_at: at });
+      if (th && !quiet) toast(t('override_notice'));
+    }
+  }
+
+  /** AI analysis mode on the Fabric host: store the decision in the app database (function saveActionDecision), so the
+   *  Action Board survives a reload. Simulated data and Actions added in the page (no AI run) stay in the page only. */
+  function saveDecision(a, decision, { reason, holdUntil, periodId, by, at }) {
+    const api = root.AimsLive && root.AimsLive.api;
+    if (!aiMode() || !api || !api.saveActionDecision || !a.run_id) return;
+    api.saveActionDecision({ runId: a.run_id, actionId: a.action_id, decision, ...(reason ? { reason } : {}),
+      ...(holdUntil ? { holdUntilPeriodId: Number(holdUntil) } : {}), periodId: Number(periodId), decidedBy: by, appDecidedAt: at })
+      .catch((e) => toast(t('decision_not_saved', { e: (e && e.message) || String(e) }), true));
+  }
+
+  /** AI analysis mode: replays the decisions saved in the app database, oldest first (live-data.js calls this before the
+   *  app starts). A decision counts only for the AI run that proposed the Action, so a new run of notebook 04 starts
+   *  undecided even when it reuses Action IDs. */
+  function replayDecisions(list) {
+    let applied = 0, skipped = 0;
+    for (const d of list || []) {
+      const a = db.app_action.find((x) => x.action_id === d.actionId && x.run_id === d.runId);
+      if (!a || !['ADOPT', 'REJECT', 'HOLD', 'CANCEL_ADOPTION'].includes(d.decision)) { skipped++; continue; }
+      applyDecision(a, d.decision, { reason: d.reason || null, holdUntil: d.holdUntilPeriodId || null, periodId: d.periodId, by: d.decidedBy,
+        at: d.appDecidedAt || d.createdAt, id: `DC-S${d.decisionId}`, quiet: true });
+      applied++;
     }
     rebuild();
-    return true;
+    return { applied, skipped };
   }
 
   /* ================================================================ shell */
@@ -436,7 +471,7 @@
   const App = {
     db, state, get M() { return M; }, set M(v) { M = v; }, t, esc, $, $$, fmt, fmtSigned, tone, periodLabel, monthLabel, orgName, userName, user, metricName,
     aiText, aiPlain, actionName, actionNamePlain, actionDesc, pointTitle, selectablePeriods, userOrgs, canDecide, canConfirm, canEditOrg, ytdLabel,
-    Chart, SERIES, openModal, toast, decide, rebuild, aiMode, aiAnalysed, audit, go, render, SCREENS, SCREEN_ID, nowIso, actionColor,
+    Chart, SERIES, openModal, toast, decide, replayDecisions, rebuild, aiMode, aiAnalysed, audit, go, render, SCREENS, SCREEN_ID, nowIso, actionColor,
     /** Metric selection shared by the A-03 / A-04 tabs (README §10: kept when switching). */
     boardUi: { metrics: ['OP'], metric: 'OP', range: 'HIST', status: '' },
     start() {

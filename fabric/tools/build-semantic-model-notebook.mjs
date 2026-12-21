@@ -72,9 +72,9 @@ TABLES = [
 missing = [t for t in TABLES if not spark.catalog.tableExists(t)]
 assert not missing, f"Run notebook 01 first. Missing tables: {missing}"
 
-# Company documents from SharePoint (notebook 03, for the AI chat) and the AI analysis (notebook 04, for the
-# AI analysis mode): added when the tables exist.
-OPTIONAL = ["doc_content", "ai_run", "app_point", "app_point_impact_snapshot", "app_point_cause", "ai_comment", "ai_comment_text",
+# Company documents from SharePoint (notebook 03) and Teams messages (notebook 05), both for the AI chat, and the
+# AI analysis (notebook 04, for the AI analysis mode): added when the tables exist.
+OPTIONAL = ["doc_content", "teams_message", "teams_conversation", "ai_run", "app_point", "app_point_impact_snapshot", "app_point_cause", "ai_comment", "ai_comment_text",
             "app_action", "app_action_target_metric", "app_action_effect_monthly", "app_action_measurement"]
 TABLES += [t for t in OPTIONAL if spark.catalog.tableExists(t)]
 

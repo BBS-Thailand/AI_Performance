@@ -140,18 +140,18 @@
 
   I18N.add({
     en: { ai_not_run: 'No AI analysis for {month} yet. The AI analyses each month after closing.',
-      ai_mode_note: 'AI analysis mode: figures from Fabric; Insights, causes, summaries and proposed Actions are written by the AI. Decisions are not saved yet (a reload clears them); chats and forecast versions start empty.' },
+      ai_mode_note: 'AI analysis mode: figures from Fabric; Insights, causes, summaries and proposed Actions are written by the AI. Decisions (Adopt, Reject, Hold) are saved and shared by everyone; chats and forecast versions start empty.' },
     ja: { ai_not_run: '{month}のAI分析はまだありません。AIは月次締め後に分析します。',
-      ai_mode_note: 'AI分析モード：数値はFabricから、インサイト・原因・サマリー・施策案はAIが作成。判断はまだ保存されません（再読込で消えます）。チャット・着地見込バージョンは空から始まります。' },
+      ai_mode_note: 'AI分析モード：数値はFabricから、インサイト・原因・サマリー・施策案はAIが作成。判断（採用・不採用・保留）は保存され、全員で共有されます。チャット・着地見込バージョンは空から始まります。' },
     th: { ai_not_run: 'ยังไม่มีผลวิเคราะห์ AI ของ {month} AI จะวิเคราะห์หลังปิดงบแต่ละเดือน',
-      ai_mode_note: 'โหมด AI analysis: ตัวเลขจาก Fabric ส่วน Insight สาเหตุ สรุป และแอคชันที่เสนอเขียนโดย AI การตัดสินใจยังไม่ถูกบันทึก (รีโหลดแล้วหาย) แชทและเวอร์ชันคาดการณ์เริ่มต้นว่าง' },
+      ai_mode_note: 'โหมด AI analysis: ตัวเลขจาก Fabric ส่วน Insight สาเหตุ สรุป และแอคชันที่เสนอเขียนโดย AI การตัดสินใจ (อนุมัติ ปฏิเสธ พักไว้) ถูกบันทึกและทุกคนเห็นเหมือนกัน แชทและเวอร์ชันคาดการณ์เริ่มต้นว่าง' },
     'zh-Hans': { ai_not_run: '{month}尚无AI分析。AI在每月结账后进行分析。',
-      ai_mode_note: 'AI分析模式：数据来自Fabric；洞察、原因、摘要和建议行动由AI撰写。决策尚未保存（刷新后清除）；聊天和预测版本从空开始。' },
+      ai_mode_note: 'AI分析模式：数据来自Fabric；洞察、原因、摘要和建议行动由AI撰写。决策（采纳、不采纳、保留）会保存并由所有人共享；聊天和预测版本从空开始。' },
     'zh-Hant': { ai_not_run: '{month}尚無AI分析。AI於每月結帳後進行分析。',
-      ai_mode_note: 'AI分析模式：數據來自Fabric；洞察、原因、摘要和建議行動由AI撰寫。決策尚未儲存（重新整理後清除）；聊天和預測版本從空開始。' },
+      ai_mode_note: 'AI分析模式：數據來自Fabric；洞察、原因、摘要和建議行動由AI撰寫。決策（採納、不採納、保留）會儲存並由所有人共享；聊天和預測版本從空開始。' },
     id: { ai_not_run: 'Belum ada analisis AI untuk {month}. AI menganalisis setiap bulan setelah tutup buku.',
-      ai_mode_note: 'Mode analisis AI: angka dari Fabric; Insight, penyebab, ringkasan, dan usulan tindakan ditulis oleh AI. Keputusan belum disimpan (hilang saat dimuat ulang); obrolan dan versi prakiraan dimulai kosong.' },
+      ai_mode_note: 'Mode analisis AI: angka dari Fabric; Insight, penyebab, ringkasan, dan usulan tindakan ditulis oleh AI. Keputusan (Terima, Tolak, Tunda) disimpan dan sama untuk semua pengguna; obrolan dan versi prakiraan dimulai kosong.' },
     vi: { ai_not_run: 'Chưa có phân tích AI cho {month}. AI phân tích mỗi tháng sau khi khóa sổ.',
-      ai_mode_note: 'Chế độ phân tích AI: số liệu từ Fabric; Insight, nguyên nhân, tóm tắt và hành động đề xuất do AI viết. Quyết định chưa được lưu (tải lại sẽ mất); trò chuyện và phiên bản dự báo bắt đầu trống.' },
+      ai_mode_note: 'Chế độ phân tích AI: số liệu từ Fabric; Insight, nguyên nhân, tóm tắt và hành động đề xuất do AI viết. Quyết định (Chấp nhận, Từ chối, Tạm hoãn) được lưu và dùng chung cho mọi người; trò chuyện và phiên bản dự báo bắt đầu trống.' },
   });
 })();

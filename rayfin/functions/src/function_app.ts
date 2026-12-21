@@ -1,5 +1,6 @@
 /**
- * AIMS app functions: token usage and C-01 AI chat history, stored in the Fabric SQL database (see config.ts).
+ * AIMS app functions: token usage, C-01 AI chat history and Action decisions, stored in the Fabric SQL database
+ * (see config.ts).
  *
  * Phase B: askClaude makes each Claude call with the app's key (the Rayfin secret ANTHROPIC_API_KEY, never sent to the
  * browser), checks the monthly quota first and records the usage itself. The browser keeps the C-01 tool loop: it runs
@@ -8,6 +9,9 @@
  *
  * Every function connects as the app identity, so each one filters by the caller (ctx.user.id) itself:
  * a user only ever reads or changes their own chat threads.
+ *
+ * Action decisions (AI analysis mode) are shared, not per user: everyone sees the same Action Board, so
+ * listActionDecisions returns every user's decisions for the given AI runs. Each row records the caller.
  */
 import { UserDataFunctions, AudienceType, type RayfinContext } from '@microsoft/fabric-user-data-functions';
 import sql from 'mssql';
@@ -80,6 +84,31 @@ export type ChatMessageItem = {
   createdAt: string;
 };
 
+/** One Adopt / Reject / Hold / Cancel adoption made in the app on an Action that notebook 04 proposed. */
+export type ActionDecisionInput = {
+  runId: string;               // app_action.run_id: decisions belong to the AI run that proposed the Action
+  actionId: string;
+  decision: string;            // ADOPT | REJECT | HOLD | CANCEL_ADOPTION
+  reason?: string;             // required for REJECT
+  holdUntilPeriodId?: number;  // required for HOLD, e.g. 202709
+  periodId: number;            // month selected in the app (adopted_period_id for ADOPT)
+  decidedBy: string;           // app user id (the demo user in the POC)
+  appDecidedAt?: string;       // time shown in the app (demo clock)
+};
+
+export type ActionDecisionItem = {
+  decisionId: number;
+  runId: string;
+  actionId: string;
+  decision: string;
+  reason: string | null;
+  holdUntilPeriodId: number | null;
+  periodId: number;
+  decidedBy: string;
+  appDecidedAt: string | null;
+  createdAt: string;
+};
+
 /* ------------------------------------------------------------------ helpers */
 
 const FEATURES = ['ai_chat', 'action_chat', 'translate'];
@@ -113,6 +142,22 @@ const int = (v: unknown) => {
 };
 const clip = (s: unknown, max: number) => String(s ?? '').slice(0, max);
 const isGuid = (s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
+
+const DECISIONS = ['ADOPT', 'REJECT', 'HOLD', 'CANCEL_ADOPTION'];
+const MAX_RUNS = 50;               // run ids per listActionDecisions call
+const MAX_DECISIONS = 5000;        // rows per listActionDecisions call
+const isRunId = (s: unknown) => typeof s === 'string' && /^[A-Za-z0-9_.:-]{1,100}$/.test(s);
+const isActionId = (s: unknown) => typeof s === 'string' && /^[A-Za-z0-9_.:-]{1,50}$/.test(s);
+const isPeriodId = (n: unknown) => Number.isInteger(n) && (n as number) >= 190001 && (n as number) <= 299912 && (n as number) % 100 >= 1 && (n as number) % 100 <= 12;
+
+function decisionItem(x: Record<string, any>): ActionDecisionItem {
+  return {
+    decisionId: Number(x.decision_id), runId: x.run_id, actionId: x.action_id, decision: x.decision,
+    reason: x.reason ?? null, holdUntilPeriodId: x.hold_until_period_id == null ? null : Number(x.hold_until_period_id),
+    periodId: Number(x.period_id), decidedBy: x.decided_by, appDecidedAt: x.app_decided_at ?? null,
+    createdAt: new Date(x.created_at).toISOString(),
+  };
+}
 
 function checkCalls(calls: UsageCall[]): UsageCall[] {
   if (!Array.isArray(calls)) throw new Error('calls must be a list.');
@@ -382,5 +427,65 @@ udf.func('deleteChatThread', async (
       .input('user_id', sql.NVarChar(200), ctx.user.id)
       .query('UPDATE dbo.ai_chat_thread SET is_deleted = 1 WHERE thread_id = @thread_id AND user_id = @user_id');
     return r.rowsAffected[0] > 0;
+  });
+}, []);
+
+/**
+ * Stores one Action decision. The rules the app checks before (who may decide, an Action with measured effect cannot
+ * be un-adopted) are not repeated here: the POC's users are demo users that the server does not know. Fields are checked.
+ */
+udf.func('saveActionDecision', async (
+  input: ActionDecisionInput, ctx: RayfinContext<Record<string, any>, AudienceType.Sql>,
+): Promise<ActionDecisionItem> => {
+  const d = input || ({} as ActionDecisionInput);
+  if (!isRunId(d.runId)) throw new Error('Invalid run id.');
+  if (!isActionId(d.actionId)) throw new Error('Invalid action id.');
+  if (!DECISIONS.includes(d.decision)) throw new Error(`Unknown decision: ${d.decision}`);
+  if (!isPeriodId(d.periodId)) throw new Error('Invalid period id.');
+  const reason = d.reason ? clip(d.reason, 2000) : null;
+  if (d.decision === 'REJECT' && !reason) throw new Error('A rejection needs a reason.');
+  const holdUntil = d.holdUntilPeriodId == null ? null : d.holdUntilPeriodId;
+  if (d.decision === 'HOLD' && !isPeriodId(holdUntil)) throw new Error('A hold needs a valid month to re-propose.');
+  if (holdUntil != null && !isPeriodId(holdUntil)) throw new Error('Invalid hold month.');
+  if (!d.decidedBy || typeof d.decidedBy !== 'string') throw new Error('decidedBy is required.');
+  return withDb(ctx, async (pool) => {
+    const r = await pool.request()
+      .input('run_id', sql.NVarChar(100), d.runId)
+      .input('action_id', sql.NVarChar(50), d.actionId)
+      .input('decision', sql.NVarChar(20), d.decision)
+      .input('reason', sql.NVarChar(2000), reason)
+      .input('hold_until_period_id', sql.Int, d.decision === 'HOLD' ? holdUntil : null)
+      .input('period_id', sql.Int, d.periodId)
+      .input('decided_by', sql.NVarChar(50), clip(d.decidedBy, 50))
+      .input('app_decided_at', sql.NVarChar(40), d.appDecidedAt ? clip(d.appDecidedAt, 40) : null)
+      .input('user_id', sql.NVarChar(200), ctx.user.id)
+      .query(`INSERT INTO dbo.app_action_decision
+        (run_id, action_id, decision, reason, hold_until_period_id, period_id, decided_by, app_decided_at, user_id)
+        OUTPUT INSERTED.decision_id, INSERTED.run_id, INSERTED.action_id, INSERTED.decision, INSERTED.reason,
+          INSERTED.hold_until_period_id, INSERTED.period_id, INSERTED.decided_by, INSERTED.app_decided_at, INSERTED.created_at
+        VALUES (@run_id, @action_id, @decision, @reason, @hold_until_period_id, @period_id, @decided_by, @app_decided_at, @user_id)`);
+    return decisionItem(r.recordset[0]);
+  });
+}, []);
+
+/** Every decision on the Actions of the given AI runs, oldest first, for the app to replay on start. */
+udf.func('listActionDecisions', async (
+  runIds: string[], ctx: RayfinContext<Record<string, any>, AudienceType.Sql>,
+): Promise<ActionDecisionItem[]> => {
+  if (!Array.isArray(runIds)) throw new Error('runIds must be a list.');
+  const ids = [...new Set(runIds)];
+  if (ids.length > MAX_RUNS) throw new Error(`At most ${MAX_RUNS} run ids per call.`);
+  if (!ids.every(isRunId)) throw new Error('Invalid run id.');
+  if (!ids.length) return [];
+  return withDb(ctx, async (pool) => {
+    const r = await pool.request()
+      .input('ids', sql.NVarChar(sql.MAX), ids.join('|'))
+      .input('limit', sql.Int, MAX_DECISIONS)
+      .query(`SELECT TOP (@limit) decision_id, run_id, action_id, decision, reason, hold_until_period_id, period_id,
+          decided_by, app_decided_at, created_at
+        FROM dbo.app_action_decision
+        WHERE run_id IN (SELECT value FROM STRING_SPLIT(@ids, '|'))
+        ORDER BY decision_id`);
+    return r.recordset.map(decisionItem);
   });
 }, []);

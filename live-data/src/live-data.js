@@ -7,7 +7,8 @@
  *      - AI analysis: reads the financial tables and the AI output of notebook 04 (Insights, causes, summaries) from the
  *        semantic model "sm_aims" through the Rayfin connector (DAX, run as the signed-in user, so row-level security
  *        applies), puts them into window.MOCK_DB, empties the simulated Actions, chats, Factors and forecast versions
- *        (they belong to the simulated Insights) and loads the company documents for the AI chat;
+ *        (they belong to the simulated Insights), replays the Action decisions saved in the app database (Fabric SQL,
+ *        through the Rayfin functions) and loads the company documents and Teams messages for the AI chat;
  *      - Simulated: the mock data exactly as on GitHub Pages (token usage and chat history still work when signed in),
  *   3. starts the app. window.AimsLive.mode is 'ai' or 'simulated'.
  * Anywhere else (local files, GitHub Pages) the app starts straight away on the simulated data.
@@ -38,7 +39,7 @@ const AI_TABLES = ['ai_run', 'app_point', 'app_point_impact_snapshot', 'app_poin
 const AI_TABLES_OPTIONAL = ['app_action', 'app_action_target_metric', 'app_action_effect_monthly', 'app_action_measurement'];
 /** Simulated tables that hang off the simulated Insights and Actions. In the AI analysis mode they start empty, so nothing
  * simulated mixes with the real analysis. The Actions themselves are proposed by the AI (notebook 04, AI_TABLES); decisions
- * on them are kept in the page only until they are stored in the SQL database. */
+ * on them are saved in the app database and replayed on start (loadDecisions). */
 const EMPTY_IN_AI_MODE = [
   'app_action_decision', 'app_action_factor_exclusion', 'app_action_progress', 'app_chat_thread', 'app_chat_message', 'app_chat_message_text',
   'app_chat_participant', 'app_chat_read', 'app_notification', 'app_audit_event', 'app_factor', 'app_factor_amount',
@@ -203,6 +204,26 @@ async function loadDocs(client) {
   }
 }
 
+/* ------------------------------------------------------------------ Teams messages */
+/** Loads teams_message and teams_conversation (Teams chats, notebook 05) for the AI chat, without holding up the app.
+ * Replaces the simulated copy (data/mock-teams.js); a failure leaves an error the chat tool reports. */
+async function loadTeams(client) {
+  const simulated = window.AIMS_TEAMS || {};
+  window.AIMS_TEAMS = { source: 'live', loading: true, messages: [], conversations: [] };
+  try {
+    const [messages, conversations] = await Promise.all([query(client, 'teams_message'), query(client, 'teams_conversation')]);
+    window.AIMS_TEAMS = {
+      source: 'live',
+      messages: shapeRows('teams_message', messages, simulated.messages),
+      conversations: shapeRows('teams_conversation', conversations, simulated.conversations),
+    };
+  } catch (e) {
+    window.AIMS_TEAMS = { source: 'live', messages: [], conversations: [],
+      error: `${message(e)} (are the teams_message and teams_conversation tables in the sm_aims semantic model? See docs/teams-chats.md)` };
+    console.warn('Teams messages not loaded:', e);
+  }
+}
+
 /* ------------------------------------------------------------------ app functions */
 /** Exposes the app functions to the plain-script app (window.AimsLive.api) once the user is signed in. */
 function exposeApi(client) {
@@ -216,8 +237,28 @@ function exposeApi(client) {
     deleteChatThread: (threadId) => f.deleteChatThread.invoke({ threadId }),
     // One Claude call with the app's key (Phase B); see mockup/js/chat.js callClaude.
     askClaude: (request) => f.askClaude.invoke({ request }),
+    // Action decisions in the AI analysis mode (docs/action-decisions.md); see mockup/js/app.js decide.
+    saveActionDecision: (input) => f.saveActionDecision.invoke({ input }),
+    listActionDecisions: (runIds) => f.listActionDecisions.invoke({ runIds }),
   };
   window.dispatchEvent(new Event('aims:api-ready'));
+}
+
+/* ------------------------------------------------------------------ Action decisions */
+/** Replays the decisions saved in the app database on the AI-proposed Actions (before the app starts, so the Action Board
+ * is right on the first screen). Returns a line for the data badge; a failure is reported there and the app still starts. */
+async function loadDecisions(client, actions) {
+  const runIds = [...new Set(actions.map((a) => a.run_id).filter(Boolean))];
+  if (!runIds.length) return 'Saved decisions: none (no AI-proposed Actions).';
+  try {
+    const list = await client.functions.listActionDecisions.invoke({ runIds });
+    const { applied, skipped } = window.App.replayDecisions(list);
+    return `Saved decisions: ${applied} applied${skipped ? `, ${skipped} skipped (other AI run or unknown Action)` : ''}.`;
+  } catch (e) {
+    console.warn('Saved decisions not loaded:', e);
+    return `Saved decisions not loaded: ${message(e)}\n(Decisions made now stay in the page only. Is fabric/sql/002_action_decisions.sql run in ` +
+      'the app database and are the functions deployed? See docs/action-decisions.md)';
+  }
 }
 
 /* ------------------------------------------------------------------ boot */
@@ -245,16 +286,19 @@ async function loadAi(client, startApp) {
   EMPTY_IN_AI_MODE.forEach((t) => { db[t] = []; });
   window.AimsLive.mode = 'ai';
   window.App.rebuild();
+  show('Loading AI analysis…', 'Reading the saved Action decisions from the app database.');
+  const decisions = await loadDecisions(client, live.app_action);
   const runs = live.ai_run.filter((r) => r.status === 'SUCCEEDED').sort((a, b) => String(b.started_at).localeCompare(String(a.started_at)));
   const periods = [...new Set(runs.map((r) => r.as_of_period_id))].sort();
   badge(`Data: AI analysis · sm_aims`,
     `Financial tables and AI analysis from the sm_aims semantic model (fact_financial ${live.fact_financial.length} rows).\n` +
     (runs.length ? `AI analysis available for: ${periods.join(', ')} (latest run ${runs[0].run_id}, model ${runs[0].model_name}).` : 'No successful AI run yet: run notebook 04.') +
-    `\nAI-proposed Actions: ${live.app_action.length}. Decisions, chats, Factors and forecast versions start empty in this mode ` +
-    '(decisions are not saved yet).' + (missing.length ? `\nNot loaded:\n${missing.join('\n')}` : ''));
+    `\nAI-proposed Actions: ${live.app_action.length}. ${decisions}\nChats, Factors and forecast versions start empty in this mode.` +
+    (missing.length ? `\nNot loaded:\n${missing.join('\n')}` : ''));
   hide();
   startApp();
   loadDocs(client);
+  loadTeams(client);
 }
 function startSimulated(startApp, { client, reason } = {}) {
   if (client) exposeApi(client);           // token usage and chat history work in both modes
