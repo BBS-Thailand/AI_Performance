@@ -303,6 +303,9 @@
   /** Stated first in the rules and repeated with each question: earlier answers or data in another language
    *  (e.g. Vietnam-related Actions) must not pull the reply into that language. */
   const langRule = (lang) => `Reply language: ${langLabel(lang)}. Write the whole answer in ${LANG_EN[lang] || 'English'}, even if the question, the data or earlier messages are in another language. Keep IDs, names and numbers as they are.`;
+  /** C-01 AI chat: answer in the language of the question, so a Thai question gets a Thai answer whatever the screen
+   *  language. Data, tool results and earlier turns in another language still must not pull the reply away from it. */
+  const questionLangRule = (lang) => `Reply language: the language of the user's latest question (a question in Thai gets an answer in Thai, one in Japanese an answer in Japanese). Data, tool results, Teams messages and earlier messages in another language do not change it. If the question has no clear language (only IDs or numbers), use ${langLabel(lang)}. Keep IDs, names and numbers as they are.`;
   const isoDay = (iso) => String(iso).slice(0, 16).replace('T', ' ');
 
   /** The only facts the AI may use: this Action's figures, assessment, history and thread (all from the mock data). */
@@ -432,11 +435,21 @@
 
   /** Numbers in an AI answer that are not in the Action data (rule 2 check, flagged on the posted answer for everyone). */
   function unknownNumbers(answer, context) {
-    const strip = (s) => String(s).replace(/\b(?:ACT|IS|FV|FC|EV|MS|TH)-[\w-]+/g, ' ').replace(/\b\d{4}-\d{2}-\d{2}\b/g, ' ').replace(/\b\d{1,2}[/:]\d{1,2}\b/g, ' ').replace(/\b(?:FY)?20\d{2}\b/g, ' ');
-    const nums = (s) => [...strip(s).matchAll(/[-−]?\d+(?:[.,]\d+)?/g)].map((m) => Number(m[0].replace('−', '-').replace(',', '.'))).filter((n) => !Number.isNaN(n));
-    const known = nums(context);
+    const strip = (s) => String(s).replace(/\b(?:ACT|IS|FV|FC|EV|MS|TH)-[\w-]+/g, ' ').replace(/\b\d{4}-\d{2}-\d{2}\b/g, ' ').replace(/\b\d{1,2}[/:]\d{1,2}\b/g, ' ')
+      .replace(/\b(?:FY)?20\d{2}\b/g, ' ').replace(/\b25[5-9]\d\b/g, ' '); // years, also Thai Buddhist-era years (2569)
+    // Each number as its possible values: "150,000" is 150000 (thousands) or 150.000 (decimal comma, id/vi).
+    const values = (s) => [...strip(s).matchAll(/[-−]?\d+(?:[.,]\d+)*/g)].map((m) => {
+      const raw = m[0].replace('−', '-');
+      const vals = [];
+      if (/^-?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(raw)) vals.push(Number(raw.replace(/,/g, '')));
+      if ((raw.match(/[.,]/g) || []).length <= 1) vals.push(Number(raw.replace(',', '.')));
+      return { raw, vals: vals.filter((n) => !Number.isNaN(n)) };
+    }).filter((x) => x.vals.length);
+    // Days of dates in the data ("2026-12-17" in a Teams message) may be written as "17 Dec" in the answer.
+    const days = [...String(context).matchAll(/\b\d{4}-\d{2}-(\d{2})\b/g)].map((m) => Number(m[1]));
+    const known = [...values(context).flatMap((x) => x.vals), ...days];
     const ok = (n) => Math.abs(n) <= 12 && Number.isInteger(n) || known.some((k) => Math.abs(Math.abs(k) - Math.abs(n)) < 0.051);
-    return [...new Set(nums(answer).filter((n) => !ok(n)))];
+    return [...new Set(values(answer).filter((x) => !x.vals.some(ok)).map((x) => x.raw))];
   }
 
   /** Pre-written reply when no API key is set — built only from the same Action data. */
@@ -505,7 +518,7 @@
   }
 
   A.Chat = {
-    PROVIDERS, settings, modelName, aiBarHtml, bindAiBar, loadSdk, serverAi, aiReady, callClaude, LANG_EN, langLabel, langRule, unknownNumbers, thread, messages, participants, isParticipant, canManage, canStart, candidates, parseMentions,
+    PROVIDERS, settings, modelName, aiBarHtml, bindAiBar, loadSdk, serverAi, aiReady, callClaude, LANG_EN, langLabel, langRule, questionLangRule, unknownNumbers, thread, messages, participants, isParticipant, canManage, canStart, candidates, parseMentions,
     post, startThread, addParticipant, removeParticipant, markRead, bellHtml, chatsHtml, myChats,emailPreview, ask, translate, storedTranslation, actionContext, firstName, fmtWhen,
   };
 
