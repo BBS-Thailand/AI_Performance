@@ -236,8 +236,8 @@
               const v = causeImpact(c, m);
               return `<span class="${m === 'OP' ? 'a2-op' : ''}"><span class="small muted">${esc(t(m))}</span> <b class="${A.tone(m, v)}">${fmtSigned(v)}</b></span>`;
             }).join('')}</div>
-            <div class="q">${esc(t('quantity'))}: ${fmtSigned(c.quantity_value)} ${esc(c.quantity_unit)}</div><div></div>
-            <div class="ev">${esc(t('evidence'))}: ${esc(c.evidence_ref)}</div></div>`).join('') || '<span class="muted">–</span>'}</div>
+            <div class="q">${esc(t('quantity'))}: ${c.quantity_value === null || c.quantity_value === undefined ? '–' : `${fmtSigned(c.quantity_value)} ${esc(A.codeText(c.quantity_unit))}`}</div><div></div>
+            <div class="ev">${esc(t('evidence'))}: ${esc(A.codeText(c.evidence_ref))}</div></div>`).join('') || '<span class="muted">–</span>'}</div>
       </div>
       <div class="card">
         <h2>${esc(t('proposed_actions'))} <span class="right hint">${esc(t('dblclick_hint'))}</span></h2>

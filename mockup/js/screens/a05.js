@@ -163,7 +163,7 @@
         <div class="card">
           <h2>${esc(t('fig_title', { fig: figLabel }))}</h2>
           ${figureChart(a)}
-          <p class="hint" style="margin-top:4px">${meas ? esc(t('fig_basis', { b: meas.baseline_method, f: meas.formula })) : ''}</p>
+          <p class="hint" style="margin-top:4px">${meas ? esc(t('fig_basis', { b: A.codeText(meas.baseline_method), f: A.codeText(meas.formula) })) : ''}</p>
           ${pmRow ? `<p class="small" style="margin:4px 0 0"><span class="tag">${esc(t('from_a04'))}</span> ${esc(t('month_detail', { m: A.monthLabel(pm), p: fmt(pmRow.plan, 2), k: pmRow.isActual ? t('actual') : t('outlook'), v: pmRow.value === null ? '–' : fmt(pmRow.value, 2), metric: t(m) }))}</p>` : ''}
         </div>
         <div class="card">
