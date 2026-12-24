@@ -4,7 +4,7 @@ import pandas as pd
 
 METRICS = ["REV", "GP", "SGA", "OP"]
 FILTER_KEYS = ["org_id", "account_id", "customer_id", "product_id"]
-PROMPT_VERSION = "monthly-v3"
+PROMPT_VERSION = "monthly-v4"
 
 
 def r2(x):
@@ -21,6 +21,26 @@ def periods(dim_period, as_of):
     fy_all = sorted(dim_period[dim_period.fiscal_year == fy].period_id.astype(int))
     return {"as_of": as_of, "fiscal_year": fy, "months": mno, "ytd": ytd, "py": py, "py_month": py_month,
             "fy": fy_all, "rest": [x for x in fy_all if x > as_of]}
+
+
+def check_periods(run_periods, dim_period, fact, stored=()):
+    """The months to analyse must be closed months with actuals, oldest first, without a gap, and must include every later
+    month that already has AI results (stored): the month an Insight was raised is carried from month to month."""
+    if not run_periods:
+        raise ValueError("PERIODS is empty. Set the month(s) to analyse, e.g. [202706].")
+    run_periods = [int(p) for p in run_periods]
+    have = sorted(int(p) for p in set(fact[fact.scenario_id == "ACT"].period_id) & set(dim_period.period_id))
+    missing = [p for p in run_periods if p not in have]
+    if missing:
+        raise ValueError(f"No actuals in fact_financial for {missing}. Months with actuals: {have}.")
+    want = [p for p in have if run_periods[0] <= p <= run_periods[-1]]
+    if run_periods != want:
+        raise ValueError(f"PERIODS must be oldest first without a gap: use {want or sorted(run_periods)}.")
+    later = sorted(int(p) for p in stored if p > run_periods[-1])
+    if later:
+        raise ValueError(f"There are already AI results for {later}. The months build on each other, so these months "
+                         f"must be analysed again too: use PERIODS = {[p for p in have if run_periods[0] <= p <= later[-1]]}.")
+    return run_periods
 
 
 # ------------------------------------------------------------------ facts with metric columns
@@ -322,12 +342,20 @@ RUN_SQL_TOOL = {
 def system_prompt(per, cfg, schema_txt, use_skill):
     skill = ("Follow the finance-analyst skill for how to analyse (evidence before conclusion, certainty levels, materiality, drivers, "
              "recommendations); read it first. This prompt defines the data, the tools and the output, and wins where they differ.\n\n") if use_skill else ""
+    if cfg["actions_issue_max"] or cfg["actions_opp_max"]:
+        actions = f"""5. For each department part of an ISSUE: {cfg['actions_issue_min']}-{cfg['actions_issue_max']} Actions. For each department part of an OPPORTUNITY: 0-{cfg['actions_opp_max']} (only when an Action can sustain or extend the gain). Owner = that department.
+6. Each Action: name, how, the evidence it answers, priority, trade-off, effect_kind, share_of_gap (the share of the department's monthly gap it can close, 0.05-1.0) and start_period (one of {per['rest'][:6]}...). Do not write money figures for the effect: the program turns the share into a monthly plan with a ramp-up. Shares of one department's Actions on the same Insight must not add up to more than 1. For a one-off / timing Insight the share applies to the YTD gap in total (recovering it), not to every month.
+7. If an Action overlaps another department's (e.g. one customer served by two departments), propose it in both only if each department has its own part of the work, and say in coordination which department it overlaps with and how to avoid duplicate work."""
+    else:
+        actions = "5. No Actions in this run: give an empty actions list for every Insight. A later month is analysed right after this one, and Actions are proposed there."
     return f"""You are the monthly performance analyst of an AI performance management system. You analyse fiscal year {per['fiscal_year']} year-to-date (YTD, {per['months']} months to period {per['as_of']}) actual versus budget, and write the Insights, causes, Actions and summaries shown to management.
 
 {skill}DATA
 - The first message holds an overview calculated by the program: totals, variance cuts, evidence versus prior year, must_show gaps and (optionally) company documents. Start from it.
 - run_sql gives read access to the Lakehouse tables below (Spark SQL). Use it to drill into material gaps: volumes, prices, customers, products, suppliers, months, prior year. Aggregate in SQL; use LIMIT; do not repeat a query. At most {cfg['max_sql']} queries.
 - fact_financial: amount in JPY millions; scenario_id ACT or BUD; account signs are given by account_metric_map (metric = sum of amount x sign). Detail tables are in whole JPY.
+- Write as of the end of {per['as_of']}. The tables hold actuals up to this month only. The documents have no month and may be newer: use their plans and targets, but nothing they report about later months.
+- Use plain table names in run_sql (no database or schema in front).
 {schema_txt}
 
 INSIGHTS
@@ -337,13 +365,12 @@ INSIGHTS
 4. Causes per department (org_id = a department with part of the gap), each with a certainty level: FACT (directly in the data), OBSERVATION (a pattern in the data), CONFIRMED_DRIVER (a cause the data supports), HYPOTHESIS (plausible, not confirmed). Word the text to match the level. When you quote a document figure, name the file and sheet or slide.
 
 ACTIONS
-5. For each department part of an ISSUE: {cfg['actions_issue_min']}-{cfg['actions_issue_max']} Actions. For each department part of an OPPORTUNITY: 0-{cfg['actions_opp_max']} (only when an Action can sustain or extend the gain). Owner = that department.
-6. Each Action: name, how, the evidence it answers, priority, trade-off, effect_kind, share_of_gap (the share of the department's monthly gap it can close, 0.05-1.0) and start_period (one of {per['rest'][:6]}...). Do not write money figures for the effect: the program turns the share into a monthly plan with a ramp-up. Shares of one department's Actions on the same Insight must not add up to more than 1. For a one-off / timing Insight the share applies to the YTD gap in total (recovering it), not to every month.
-7. If an Action overlaps another department's (e.g. one customer served by two departments), propose it in both only if each department has its own part of the work, and say in coordination which department it overlaps with and how to avoid duplicate work.
+{actions}
 
 SUMMARIES
 8. One summary for the company (org_id CO) and one per department in totals: YTD OP against budget, the main Insights and what management should look at. 60-110 words.
-9. If prior_insights exist and a gap continues, set continues_point_id.
+9. If a gap of prior_insights continues, set continues_point_id and keep its type and exactly its filter, so the months can be compared. A gap that needs another filter, or that turned from an issue into an opportunity (or back), is a new Insight (continues_point_id null). Do not repeat a prior Insight whose gap is gone.
+10. insight_register lists how gaps were cut in other runs (type and filter only; it says nothing about this month). Report only gaps that this month's data shows, but when you report one of these, use exactly its filter, so the Insight keeps its number.
 
 WRITING
 Plain business English for managers; amounts in JPY millions written like "JPY 12.3M" or "-12.3M"; only quote figures that appear in the overview, in run_sql results or in the documents (rounded to one decimal at most); no markdown. Titles describe the gap without figures.
@@ -512,6 +539,8 @@ def validate(result, f, per, leaf, cfg, known, valid_ids, must_show=()):
         # Actions
         acts = x.get("actions") or []
         plans = []
+        if acts and not cfg["actions_issue_max"] and not cfg["actions_opp_max"]:
+            errs.append(f"{tag}: no Actions in this run; give an empty actions list.")
         for org, k in kids.items():
             n = sum(1 for a in acts if a.get("org_id") == org)
             material = abs(k["ytd"]["OP"]) >= cfg["floor_ytd"]
@@ -572,6 +601,106 @@ def validate(result, f, per, leaf, cfg, known, valid_ids, must_show=()):
     return errs, calc
 
 
+# ------------------------------------------------------------------ Insights that continue from an earlier month
+def same_filter(a, b):
+    def norm(flt):
+        return {k: sorted(v) for k, v in (flt or {}).items() if v}
+    return norm(a) == norm(b)
+
+
+def same_gap(f, a, b):
+    """Same filter, or another filter for exactly the same rows (e.g. one that also names the only department)."""
+    if same_filter(a, b):
+        return True
+    ma = mask(f, a)
+    return bool(ma.any() and (ma == mask(f, b)).all())
+
+
+def link_register(result, f, prior, register):
+    """Insight numbers never change: an Insight of the same type on the same data as a registered one gets that number (and
+    that filter). continues_point_id follows from it: set when the Insight was already raised in an earlier month."""
+    prior_ids = {p["point_id"] for p in prior}
+    for x in result.get("insights") or []:
+        x.pop("point_id", None)
+        if not x.get("filter"):
+            continue
+        for r in register:
+            if r["type"] == x.get("type") and same_gap(f, x["filter"], r["filter"]):
+                x["filter"], x["point_id"] = r["filter"], r["point_id"]
+                x["continues_point_id"] = r["point_id"] if r["point_id"] in prior_ids else None
+                break
+    return result
+
+
+def register_notes(result, f, per, register):
+    """Insights that would get a new number although they partly cover a registered one of the same type: {key: note}.
+    The caller sends each note back once; the AI may keep its cut, which then gets a new number."""
+    notes = {}
+    for i, x in enumerate(result.get("insights") or [], 1):
+        if x.get("point_id") or x.get("continues_point_id") or not x.get("filter"):
+            continue
+        m = mask(f, x["filter"]) & f.period_id.isin(per["ytd"])
+        hits = [r for r in register if r["type"] == x.get("type") and (m & mask(f, r["filter"])).any()]
+        if hits:
+            key = json.dumps([x.get("type"), {k: sorted(v) for k, v in x["filter"].items() if v}], sort_keys=True)
+            notes[key] = (f"Insight {i} ({x.get('title', '')}): it partly covers the same data as "
+                          + "; ".join(f"{r['point_id']} with the filter {json.dumps(r['filter'])}" for r in hits[:3])
+                          + ". Use exactly that filter, so the Insight keeps its number. Only if this month really needs another cut, "
+                            "submit it unchanged: it then gets a new number.")
+    return notes
+
+
+def check_continues(result, prior):
+    """A continued Insight keeps its type and filter, otherwise its months could not be compared (A-01: vs initial / vs last month)."""
+    errs, seen = [], set()
+    by_id = {p["point_id"]: p for p in prior}
+    for i, x in enumerate(result.get("insights") or [], 1):
+        pid = x.get("continues_point_id")
+        if not pid:
+            continue
+        tag = f"Insight {i} ({x.get('title', '')})"
+        p = by_id.get(pid)
+        if p is None:
+            errs.append(f"{tag}: continues_point_id {pid} is not a prior Insight.")
+            continue
+        if pid in seen:
+            errs.append(f"{tag}: {pid} is already continued by another Insight.")
+        seen.add(pid)
+        if x.get("type") != p["type"]:
+            errs.append(f"{tag}: {pid} was an {p['type']}; a gap that changed direction is a new Insight (continues_point_id null).")
+        elif not same_filter(x.get("filter"), p["filter"]):
+            errs.append(f"{tag}: {pid} has the filter {json.dumps(p['filter'])}. Keep exactly this filter, or set continues_point_id to null.")
+    return errs
+
+
+def carry_forward(prior, out):
+    """Prior Insights for the next month: the earlier ones plus this month's (latest title wins)."""
+    txt = out["ai_comment_text"].set_index("comment_id")["text"]
+    by_id = {p["point_id"]: p for p in prior}
+    pts = out["app_point"]
+    for _, p in pts[pts.parent_point_id.isna()].iterrows():
+        by_id[p.point_id] = {"point_id": p.point_id, "type": p.point_type, "title": txt.get(p.title_comment_id),
+                             "filter": json.loads(p.indicator_filter), "raised_period_id": int(p.raised_period_id)}
+    return sorted(by_id.values(), key=lambda p: p["point_id"])
+
+
+def point_number(point_id):
+    return int(point_id.split("-")[1])
+
+
+def extend_register(register, out):
+    """The register with this month's new Insights added. Entries are never changed or removed."""
+    have = {r["point_id"] for r in register}
+    pts = out["app_point"]
+    new = [{"point_id": p.point_id, "type": p.point_type, "filter": json.loads(p.indicator_filter)}
+           for _, p in pts[pts.parent_point_id.isna()].iterrows() if p.point_id not in have]
+    return sorted(register + new, key=lambda r: point_number(r["point_id"]))
+
+
+def next_point_no(register):
+    return max([point_number(r["point_id"]) for r in register], default=0) + 1
+
+
 # ------------------------------------------------------------------ output tables
 def build_outputs(result, calc, f, per, leaf, run_id, next_no, ev_idx, prior_raised=None):
     prior_raised = prior_raised or {}
@@ -594,10 +723,10 @@ def build_outputs(result, calc, f, per, leaf, run_id, next_no, ev_idx, prior_rai
     cause_no = 0
     for i in order:
         x, c = result["insights"][i], calc[i]
-        cont = x.get("continues_point_id")
-        if cont:
-            pid, no = cont, int(cont.split("-")[1])
-            raised = prior_raised.get(cont, as_of)
+        known_id = x.get("point_id") or x.get("continues_point_id")     # number from the register (link_register)
+        if known_id:
+            pid, no = known_id, point_number(known_id)
+            raised = prior_raised.get(known_id, as_of)
         else:
             pid, no, raised = f"IS-{n:03d}", n, as_of
             n += 1
@@ -669,6 +798,20 @@ def build_outputs(result, calc, f, per, leaf, run_id, next_no, ev_idx, prior_rai
             "ai_comment": pd.DataFrame(comments), "ai_comment_text": pd.DataFrame(texts)}
 
 
+def merge_outputs(outs):
+    """One set of tables from the outputs of several months (oldest first). app_point, titles and reasons have one row per
+    Insight: the latest month wins. Everything else is kept per month."""
+    keys = {"app_point": ["point_id"], "ai_comment": ["comment_id"], "ai_comment_text": ["comment_id", "language_code"]}
+    merged = {}
+    for name in outs[0]:
+        parts = [o[name] for o in outs if len(o[name])]
+        df = pd.concat(parts, ignore_index=True) if parts else outs[0][name]
+        if name in keys and len(df):
+            df = df.drop_duplicates(keys[name], keep="last").reset_index(drop=True)
+        merged[name] = df
+    return merged
+
+
 def evidence_index(pack):
     idx = {}
     for rows in pack["evidence"].values():
@@ -727,6 +870,29 @@ def safe_sql(query, max_rows):
     if HIDDEN_TABLES.search(q):
         raise ValueError("app_* and ai_* tables are not available; prior Insights are in the overview.")
     return f"SELECT * FROM ({q}) AS q LIMIT {max_rows + 1}"
+
+
+def period_condition(table, columns, as_of):
+    """Spark SQL condition that hides what was not known yet at the end of as_of: actuals of later months and forecasts made
+    later. Budgets stay complete. None: the table has no month (dimensions, documents)."""
+    cols = set(columns)
+    if table.startswith("dim_"):
+        return None
+    if "as_of_period_id" in cols:
+        return f"as_of_period_id <= {as_of}"
+    if "period_id" in cols:
+        return f"period_id <= {as_of}" + (" OR scenario_id <> 'ACT'" if "scenario_id" in cols else "")
+    if "forecast_run_id" in cols:
+        return f"forecast_run_id IN (SELECT forecast_run_id FROM ml_model_run WHERE as_of_period_id <= {as_of})"
+    return None
+
+
+def check_plain_names(query, tables):
+    """The month limit sits on the plain table names, so a name with a database, schema or path in front is refused."""
+    names = "|".join(re.escape(t) for t in tables)
+    hit = re.search(rf"[./]\s*`?({names})\b", query, re.I) if names else None
+    if hit:
+        raise ValueError(f"Use the plain table name {hit.group(1)}, without a database, schema or path in front.")
 
 
 def sql_result_text(df, max_rows, max_chars=20000):
@@ -835,6 +1001,7 @@ def run_ai(client, model, system, user_text, check, run_sql, cfg, log=print):
 
 # ------------------------------------------------------------------ output schemas (Spark DDL) and row conversion
 SCHEMAS = {
+    "ai_point_register": "point_id STRING, point_no INT, point_type STRING, indicator_filter STRING, registered_at TIMESTAMP",
     "ai_run": "run_id STRING, run_type STRING, as_of_period_id INT, model_name STRING, prompt_version STRING, source_load_id STRING, status STRING, started_at TIMESTAMP, finished_at TIMESTAMP, input_tokens BIGINT, output_tokens BIGINT, api_calls INT, rounds INT, insights INT, problems STRING, cache_read_tokens BIGINT, cache_write_tokens BIGINT, sql_queries INT, actions INT, skill STRING",
     "app_point": "point_id STRING, parent_point_id STRING, point_no INT, org_id STRING, point_type STRING, status STRING, raised_period_id INT, title_comment_id STRING, gap_dimension STRING, indicator_metric_id STRING, indicator_filter STRING, one_off BOOLEAN, as_of_period_id INT, run_id STRING",
     "app_point_impact_snapshot": "point_id STRING, as_of_period_id INT, metric_id STRING, impact_ytd DOUBLE, impact_month DOUBLE, overall_impact_annual_op DOUBLE",

@@ -153,7 +153,10 @@
     }
     const row = M.pointRow(p.point_id, state.periodId, state.orgId);
     const causePoints = p.parent_point_id ? [p.point_id] : M.pointChildren(p.point_id).map((c) => c.point_id);
-    const causes = A.db.app_point_cause.filter((c) => causePoints.includes(c.point_id) && c.as_of_period_id <= state.periodId);
+    // Causes are written with each month's analysis: show those of the latest one up to the selected month, not all of them.
+    const causesSoFar = A.db.app_point_cause.filter((c) => causePoints.includes(c.point_id) && c.as_of_period_id <= state.periodId);
+    const causeMonth = Math.max(...causesSoFar.map((c) => c.as_of_period_id));
+    const causes = causesSoFar.filter((c) => c.as_of_period_id === causeMonth);
     const actions = M.actionsForPoint(p.point_id).filter((a) => !p.parent_point_id || M.inScope(a.owner_org_id, state.orgId));
     if (selectedAction && !actions.some((a) => a.action_id === selectedAction)) selectedAction = null;
     const sel = selectedAction && M.action(selectedAction);
