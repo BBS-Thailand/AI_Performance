@@ -82,7 +82,7 @@ Support **seven UI languages**: English, Japanese, Thai, Simplified Chinese, Tra
 - AI-generated narrative summarizing major Points and changes resulting from Actions.
 - Points table with: Point ID, type, description, affected organizations, impact for each Metric, **overall impact**, status, Action proposal/execution counts, planned Action effect, actual Action effect.
 - A second row per Point for **change vs. initial** (when raised) and **vs. previous month**.
-- Filters for type, status and organization; sort primarily by **absolute overall impact**.
+- Filters for type, status and organization; sorted by **Insight number**, ascending (changed 2026-12-24; before: absolute overall impact). The grey number in the overall impact column is the rank by absolute overall impact.
 - Direct **Action Board (A-03)** button.
 
 **Rules:**
@@ -455,7 +455,7 @@ A build is functionally aligned with this UI concept when the following can be d
 - [ ] Global selectors preserve context across every transition and refresh shown data.
 - [ ] All seven languages work in screens, AI responses and exports; preference is remembered.
 - [ ] Fixed four-Metric cards render correct values and N/A for irrelevant Metrics.
-- [ ] A-01 ranks Points by absolute annual operating-profit impact; parent/child scoping and KPI reconciliation work.
+- [ ] A-01 lists Points by Insight number and shows each Point's rank by absolute annual operating-profit impact; parent/child scoping and KPI reconciliation work.
 - [ ] A-02 charts, evidence-backed causes, Action proposals and Prev/Next preserve ordering.
 - [ ] P-01 calculates measurable planned effects and formulas, prevents saving non-measurable Actions, checks overlaps, generates proper IDs.
 - [ ] Authorized users adopt/reject/hold Actions with required fields, override notices, and immutable decision audit records.

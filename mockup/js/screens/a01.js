@@ -24,7 +24,7 @@
     if (filters.type) rows = rows.filter((r) => r.point.point_type === filters.type);
     if (filters.status) rows = rows.filter((r) => r.point.status === filters.status);
     if (filters.org) rows = rows.filter((r) => r.orgs.includes(filters.org));
-    return rows.sort((a, b) => Math.abs(b.overall) - Math.abs(a.overall));
+    return rows.sort(M.byPointNo);
   }
 
   function render() {
@@ -43,7 +43,8 @@
     const pointOrgs = [...new Set(all.flatMap((r) => r.orgs))];
     const notRun = A.aiMode() && !A.aiAnalysed(state.periodId);
 
-    // Rank by absolute overall impact over all Points in scope, so filtering keeps each Point's rank.
+    // Rows are in Insight number order. The grey number in the overall column is the rank by absolute overall impact over
+    // all Points in scope, so filtering keeps each Point's rank.
     const rank = new Map(all.slice().sort((a, b) => Math.abs(b.overall) - Math.abs(a.overall)).map((r, i) => [r.point.point_id, i + 1]));
     const scopeOrgs = M.leafOrgs(state.orgId);
     const dash = '<span class="faint">—</span>';
