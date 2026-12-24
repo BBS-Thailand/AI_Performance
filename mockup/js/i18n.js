@@ -915,6 +915,23 @@
   };
   Object.entries(A02).forEach(([lang, obj]) => Object.assign(T[lang], obj));
 
+  /* Texts written by notebook 04's code, not by the AI (App.codeText) */
+  const CODE = {
+    en: { cu_units_py: 'units vs prior year', cu_pct_std: '% vs standard price', cu_pct_price_py: '% price vs prior year',
+      cu_pct_material_py: '% material per unit vs prior year', cu_pct_py: '% vs prior year', cu_ytd_budget: 'YTD vs budget',
+      cu_baseline: 'Monthly average of actual {m}, {from}–{to} (before the start)', cu_baseline1: 'Actual {m} in {from} (before the start)',
+      cu_formula: '(actual {m1} − baseline {m2}) per month' },
+    ja: { cu_units_py: '個（前年比）', cu_pct_std: '%（標準価格比）', cu_pct_price_py: '%（単価・前年比）',
+      cu_pct_material_py: '%（製品1個当たり材料使用量・前年比）', cu_pct_py: '%（前年比）', cu_ytd_budget: '累計・予算比',
+      cu_baseline: '{from}〜{to}の{m}実績の月平均（開始前）', cu_baseline1: '{from}の{m}実績（開始前）',
+      cu_formula: '月ごとの（{m1}実績 − {m2}ベースライン）' },
+    th: { cu_units_py: 'หน่วย เทียบปีก่อน', cu_pct_std: '% เทียบราคามาตรฐาน', cu_pct_price_py: '% ราคาเทียบปีก่อน',
+      cu_pct_material_py: '% วัตถุดิบต่อหน่วยเทียบปีก่อน', cu_pct_py: '% เทียบปีก่อน', cu_ytd_budget: 'สะสมเทียบงบ',
+      cu_baseline: 'ค่าเฉลี่ยรายเดือนของ{m}จริง {from}–{to} (ก่อนเริ่ม)', cu_baseline1: '{m}จริงของ {from} (ก่อนเริ่ม)',
+      cu_formula: '({m1}จริง − ฐานของ{m2}) ต่อเดือน' },
+  };
+  Object.entries(CODE).forEach(([lang, obj]) => Object.assign(T[lang], obj));
+
   let current = 'en';
   function t(key, vars) {
     let s = (T[current] && T[current][key]) ?? T.en[key] ?? key;

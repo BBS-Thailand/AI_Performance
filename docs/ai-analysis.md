@@ -1,6 +1,6 @@
 # AI monthly analysis (notebook 04)
 
-*Round 1 (14 Dec 2026): Insights, causes, A-01 summaries. Round 2 (15 Dec 2026, prompt monthly-v3): the team's finance-analyst skill, run_sql, three-tier materiality, certainty levels, AI-proposed Actions. 24 Dec 2026 (prompt monthly-v4): several months in one run (`PERIODS`). F-01 explanation, Action assessment and translations come later.*
+*Round 1 (14 Dec 2026): Insights, causes, A-01 summaries. Round 2 (15 Dec 2026, prompt monthly-v3): the team's finance-analyst skill, run_sql, three-tier materiality, certainty levels, AI-proposed Actions. 24 Dec 2026 (prompt monthly-v4): several months in one run (`PERIODS`), fixed Insight numbers, Japanese and Thai translations. F-01 explanation and Action assessment come later.*
 
 On the Fabric host the app asks at start-up (after sign-in) which data to use; the last choice is the default:
 - **AI analysis**: financial tables and the AI output of notebook 04 (Insights and proposed Actions) from `sm_aims`. The
@@ -62,6 +62,23 @@ doc_content (company documents from SharePoint) ──┤
 - To go back to the earlier results, restore the tables with Delta time travel
   (`DESCRIBE HISTORY app_point`, `RESTORE TABLE app_point TO VERSION AS OF n`; do it for every table listed below except `ai_run` and `ai_point_register`).
 
+## Languages
+The analysis is written in English. Section 6 of the notebook translates its texts into the languages in `TRANSLATE_TO`
+(`["ja", "th"]`) and adds them to `ai_comment_text`; the app shows the row of the selected language, or English with a
+"translation pending" note.
+
+- **Only missing texts are translated**, so results of earlier runs can be translated without a new analysis: leave `PERIODS = []`
+  (the default) and run all. A normal monthly run translates its new texts in the same run.
+- **Checked by code, text by text:** every figure is there and none is added, years unchanged, amounts in 百万円 / ล้านเยน,
+  names from the master data, ids and file names unchanged, written in the right script. A refused text is asked again (3 rounds);
+  after that it stays in English and is listed. The meaning is not checked by code: let someone read it (the last table shows all
+  languages side by side).
+- **Correcting a translation:** change the row in `ai_comment_text` (and fill `reviewed_by`). Later runs do not touch it, unless the
+  month itself is analysed again.
+- **Words:** `TERMS` in `ai_analysis_core.py` follows the app's labels. A further language needs an entry in `LANGUAGES` and `TERMS`.
+- **Texts written by code** (units, evidence, measurement method) are translated in the app: `App.codeText`, keys `cu_*` in `i18n.js`.
+- Each language is logged in `ai_run` with `run_type` TRANSLATION and status TRANSLATED or TRANSLATED_PARTLY.
+
 ## Tables written (lh_aims)
 Same names and columns as `docs/data-model.md`, plus a few run columns:
 
@@ -74,7 +91,7 @@ Same names and columns as `docs/data-model.md`, plus a few run columns:
 | `app_point_cause` | cause_id `CS-<period>-nn`; + certainty |
 | `app_action` | `ACT-<n>-<org>-A<nn>`, origin AI, decision_state PROPOSED; + priority, share_of_gap, as_of_period_id, run_id |
 | `app_action_target_metric`, `app_action_effect_monthly`, `app_action_measurement` | monthly plan per target Metric; DIRECT measurement on the Action's slice with a YTD baseline |
-| `ai_comment`, `ai_comment_text` | `POINT_TITLE`, `POINT_REASON`, `POINT_CAUSE`, `ACTION_NAME`, `ACTION_DESCRIPTION`, `ACTION_EXPLANATION`, `A01_SUMMARY`; English only for now |
+| `ai_comment`, `ai_comment_text` | `POINT_TITLE`, `POINT_REASON`, `POINT_CAUSE`, `ACTION_NAME`, `ACTION_DESCRIPTION`, `ACTION_EXPLANATION`, `A01_SUMMARY`; one row per language: English (`is_base`) plus `TRANSLATE_TO`. When you join these tables, filter `language_code` |
 
 ## Semantic model
 Notebook 04's last step adds its tables to `sm_aims` the first time (only missing tables; Direct Lake then shows new

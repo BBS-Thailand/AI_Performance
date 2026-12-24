@@ -72,6 +72,19 @@
     return esc(r.text) + (r.fallback ? `<span class="fallback-note">${esc(t('translation_pending', { lang: I18N.langName(r.lang) }))}</span>` : '');
   }
   function aiPlain(commentId) { const r = M.commentText(commentId, I18N.get()); return r ? r.text : ''; }
+  /** Texts that notebook 04 writes by code, not by the AI (units, evidence, measurement method): shown in the current
+   *  language. Anything else (simulated data, Actions added by users) is returned unchanged. */
+  const CODE_UNITS = { 'units vs prior year': 'cu_units_py', '% vs standard price': 'cu_pct_std', '% price vs prior year': 'cu_pct_price_py',
+    '% material per unit vs prior year': 'cu_pct_material_py', '% vs prior year': 'cu_pct_py' };
+  function codeText(value) {
+    const s = String(value ?? '');
+    if (CODE_UNITS[s]) return t(CODE_UNITS[s]);
+    let m = /^Monthly average of actual (REV|GP|SGA|OP) over (\d{6})-(\d{6}) \(before the start\)$/.exec(s);
+    if (m) return t(m[2] === m[3] ? 'cu_baseline1' : 'cu_baseline', { m: t(m[1]), from: periodLabel(+m[2]), to: periodLabel(+m[3]) });
+    m = /^\(actual (REV|GP|SGA|OP) - baseline \1\) per month$/.exec(s);
+    if (m) return t('cu_formula', { m1: t(m[1]), m2: t(m[1]) });
+    return s.replace(/^(fact_financial \{.*?\}) YTD vs budget(?=;|$)/, (_, src) => `${src} · ${t('cu_ytd_budget')}`);
+  }
   const actionName = (a) => (a.action_name ? esc(a.action_name) : aiText(a.action_name_comment_id));
   const actionNamePlain = (a) => a.action_name || aiPlain(a.action_name_comment_id);
   const actionDesc = (a) => (a.description ? esc(a.description) : aiText(a.description_comment_id));
@@ -470,7 +483,7 @@
 
   const App = {
     db, state, get M() { return M; }, set M(v) { M = v; }, t, esc, $, $$, fmt, fmtSigned, tone, periodLabel, monthLabel, orgName, userName, user, metricName,
-    aiText, aiPlain, actionName, actionNamePlain, actionDesc, pointTitle, selectablePeriods, userOrgs, canDecide, canConfirm, canEditOrg, ytdLabel,
+    aiText, aiPlain, codeText, actionName, actionNamePlain, actionDesc, pointTitle, selectablePeriods, userOrgs, canDecide, canConfirm, canEditOrg, ytdLabel,
     Chart, SERIES, openModal, toast, decide, replayDecisions, rebuild, aiMode, aiAnalysed, audit, go, render, SCREENS, SCREEN_ID, nowIso, actionColor,
     /** Metric selection shared by the A-03 / A-04 tabs (README §10: kept when switching). */
     boardUi: { metrics: ['OP'], metric: 'OP', range: 'HIST', status: '' },

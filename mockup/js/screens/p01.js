@@ -137,8 +137,8 @@
           <dt>${esc(t('annual_planned'))}</dt><dd><b>${an.measurable ? fmt(an.planOp) + ' ' + esc(t('jpy_m')) : '–'}</b></dd>
           ${an.src ? `<dt>${esc(t('measurement_method'))}</dt><dd>${esc(t('mode_' + an.src.mode))}${an.reliability ? ` · ${esc(t('reliability'))}: ${esc(an.reliability)}` : ''}</dd>
           <dt>${esc(t('source_data'))}</dt><dd><code>${esc(an.src.source)}</code><div class="small muted">${esc(an.src.filter)}</div></dd>
-          <dt>${esc(t('baseline'))}</dt><dd>${esc(an.src.baseline)}</dd>
-          <dt>${esc(t('formula'))}</dt><dd><code>${esc(an.src.formula)}</code></dd>` : ''}
+          <dt>${esc(t('baseline'))}</dt><dd>${esc(A.codeText(an.src.baseline))}</dd>
+          <dt>${esc(t('formula'))}</dt><dd><code>${esc(A.codeText(an.src.formula))}</code></dd>` : ''}
         </dl>
         ${an.measurable ? `<div class="section-title">${esc(t('monthly_allocation'))}</div>${chart}` : ''}
         <div class="section-title">${esc(t('ai_explanation'))} <span class="tag ai">${esc(t('ai_generated'))}</span></div>

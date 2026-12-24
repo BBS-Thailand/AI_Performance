@@ -166,8 +166,8 @@
     const source = meas ? [
       row(esc(t('prog_calc_mode')), esc(meas.measurement_mode === 'PROXY' ? t('prog_calc_mode_PROXY') : t('prog_calc_mode_DIRECT'))),
       row(esc(t('prog_calc_tables')), `<code>${esc(meas.source_tables || '–')}</code>${meas.source_filter ? ` <span class="small muted">${esc(meas.source_filter)}</span>` : ''}`),
-      row(esc(t('prog_calc_baseline')), esc(meas.baseline_method || '–')),
-      row(esc(t('prog_calc_formula')), esc(meas.formula || '–')),
+      row(esc(t('prog_calc_baseline')), esc(A.codeText(meas.baseline_method) || '–')),
+      row(esc(t('prog_calc_formula')), esc(A.codeText(meas.formula) || '–')),
       meas.proxy_indicator ? row(esc(t('prog_calc_proxy')), `${esc(meas.proxy_indicator)}${meas.proxy_reliability ? ` · ${esc(meas.proxy_reliability)}` : ''}`) : '',
       exclIds.length ? row(esc(t('col_factors')), exclIds.map((x) => `<span class="tag warn">${esc(t('factor_excluded', { id: x }))}</span>`).join(' ')) : '',
     ].join('') : row(esc(t('prog_calc_tables')), `<span class="muted">${esc(t('prog_calc_no_meas'))}</span>`);
