@@ -153,6 +153,8 @@
         : db.app_point.filter((p) => p.parent_point_id && inScope(p.org_id, orgId));
       return list.filter((p) => M.pointSnapshot(p.point_id, pid)).map((p) => M.pointRow(p.point_id, pid, orgId));
     };
+    /** Order of the Insight list (A-01, and previous / next in A-02): by Insight number, whatever the impact. */
+    M.byPointNo = (a, b) => a.point.point_no - b.point.point_no || a.point.point_id.localeCompare(b.point.point_id);
     M.pointOrgs = (id) => {
       const p = pointById.get(id);
       return p.parent_point_id ? [p.org_id] : M.pointChildren(id).map((c) => c.org_id);
